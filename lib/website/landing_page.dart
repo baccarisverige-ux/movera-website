@@ -163,7 +163,9 @@ class _WebsiteLandingState extends State<WebsiteLanding> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       const SizedBox(height: LandingTopBar.height),
-                      LandingHero(onBook: onBook),
+                      // "Senare" opens the app like "Nu": Home's own Later flow
+                      // cannot be started from the website yet.
+                      LandingHero(onBook: onBook, onLater: onBook),
                       KeyedSubtree(
                         key: _anchors.booking,
                         child: LandingBooking(onBook: onBook),
