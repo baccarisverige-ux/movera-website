@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <!-- base href set by flutter build -->
+  <base href="./">
+
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="description" content="Movera — premium rides in Sweden.">
+  <!-- No viewport-fit=cover: it lays the page out edge to edge, underneath the
+       status and gesture bars. In a browser tab that is harmless because the
+       browser's own UI already occupies that space, but installed from the home
+       screen there is no browser UI, so the app drew under the status bar while
+       taps landed in the visible area below it — every control was offset by the
+       status bar's height, and tapping "Where to?" hit the bottom nav instead.
+       Covering that area is only safe for a layout that pays it back with
+       env(safe-area-inset-*) padding, and this one does not. -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="theme-color" content="#eef1e8">
+  <meta name="color-scheme" content="light">
+  <meta http-equiv="Cache-Control" content="no-store">
+
+  <!-- iOS full-screen home screen app -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Movera">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+
+  <!-- Favicon -->
+  <link rel="icon" type="image/png" href="favicon.png"/>
+
+  <title>Movera</title>
+  <link rel="manifest" href="manifest.json">
+  <style>
+    html, body, flt-glass-pane, flt-scene-host {
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      overscroll-behavior: none;
+      background: #eef1e8;
+      -webkit-tap-highlight-color: transparent;
+      -webkit-text-size-adjust: 100%;
+    }
+    /* iPhone 15 / iOS 17 (driver app check 2026-10-30, same engine): Safari
+       zooms the page in, and stays zoomed, when a text field under 16px gets
+       focus. Flutter's hidden <input>/<textarea> (flt-text-editing-host and
+       the screen reader's fields) take the Flutter field's font size, e.g.
+       13-15px; they are invisible (Flutter draws the text), so 16px changes
+       nothing on screen and Safari never zooms. */
+    input, textarea, select { font-size: 16px !important; }
+    body.movera-overlay-open iframe,
+    body.movera-overlay-open flt-platform-view,
+    body.movera-overlay-open .gm-style {
+      pointer-events: none !important;
+    }
+
+    /* Boot screen. Plain HTML and CSS so it paints in milliseconds, while the
+       app bundle is still downloading and compiling. Without it the rider
+       stares at an empty page for several seconds and assumes the app is
+       broken rather than loading. Dart clears it on its first frame. */
+    #movera-boot {
+      position: fixed;
+      inset: 0;
+      z-index: 2147483647;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 28px;
+      background: #eef1e8;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      opacity: 1;
+      transition: opacity 240ms ease-out;
+    }
+    #movera-boot.movera-boot-done {
+      opacity: 0;
+      pointer-events: none;
+    }
+    #movera-boot .movera-boot-mark {
+      font-size: 34px;
+      font-weight: 600;
+      letter-spacing: 0.14em;
+      color: #1d252c;
+      text-transform: uppercase;
+    }
+    #movera-boot .movera-boot-track {
+      width: 132px;
+      height: 3px;
+      border-radius: 999px;
+      background: rgba(29, 37, 44, 0.12);
+      overflow: hidden;
+    }
+    #movera-boot .movera-boot-fill {
+      display: block;
+      width: 40%;
+      height: 100%;
+      border-radius: 999px;
+      background: #1d252c;
+      animation: movera-boot-slide 1150ms ease-in-out infinite;
+    }
+    @keyframes movera-boot-slide {
+      0%   { transform: translateX(-110%); }
+      100% { transform: translateX(360%); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #movera-boot .movera-boot-fill { animation: none; width: 100%; }
+      #movera-boot { transition: none; }
+    }
+    /* Owner decision (rider map, 2026-10-30): Google's legacy markers lay
+       an invisible hit area over each marker, an <img> of
+       maps.gstatic.com/mapfiles/transparent.png. When that image does not
+       load (blocked or slow network), the browser draws a broken-image box
+       with a frame around the rider's dot. The hit area's <div> still takes
+       taps; only its image is hidden. */
+    .gm-style img[src*="/mapfiles/transparent.png"] { visibility: hidden !important; }
+  </style>
+  <script>
+    // Owner 2026-11-23 (same as the driver app, LT-4 "load on open"): the google_sign_in web plugin
+    // adds Google's sign-in script (about 100 kB) at every start, but only a
+    // tap on "Continue with Google" needs it (and only on a build with
+    // GOOGLE_CLIENT_ID_WEB, lib/features/auth/data/provider_token_source.dart). Hold
+    // that script back until moveraLoadGoogleSignIn() asks for it.
+    (function() {
+      var head = document.head;
+      var append = head.appendChild;
+      var held = null;
+      head.appendChild = function(node) {
+        var src = node && node.tagName === 'SCRIPT' ? String(node.src || '') : '';
+        if (held === null && src.indexOf('https://accounts.google.com/gsi/client') === 0) {
+          held = node;
+          return node;
+        }
+        return append.call(head, node);
+      };
+      window.moveraLoadGoogleSignIn = function() {
+        if (held && !held.parentNode) append.call(head, held);
+      };
+    })();
+  </script>
+</head>
+<body>
+  <div id="movera-boot" role="status" aria-live="polite" aria-label="Loading Movera">
+    <div class="movera-boot-mark">Movera</div>
+    <div class="movera-boot-track"><span class="movera-boot-fill"></span></div>
+  </div>
+  <script>
+    // iOS home-screen icons saved before the manifest change can reopen the
+    // original URL without its query string. Set the demo preview flag before
+    // Flutter reads Uri.base, while preserving the current app path and ride.
+    (function() {
+      var installed = navigator.standalone === true ||
+        (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+      if (!installed || location.hostname !== 'baccarisverige-ux.github.io' ||
+          !location.pathname.startsWith('/movera-rider-app/')) return;
+      var url = new URL(location.href);
+      if (url.searchParams.has('auth_preview') || url.searchParams.has('qa_wait')) return;
+      url.searchParams.set('auth_preview', '1');
+      history.replaceState(history.state, '', url);
+    })();
+  </script>
+  <script>
+    // Dart calls this from its first post-frame callback. The timer is only a
+    // fallback: if the app fails to boot the rider should see whatever Flutter
+    // did render (or the empty page and its own reload button) rather than a
+    // loading screen that never ends.
+    (function() {
+      var cleared = false;
+      function clear() {
+        if (cleared) return;
+        cleared = true;
+        var boot = document.getElementById('movera-boot');
+        if (!boot) return;
+        boot.classList.add('movera-boot-done');
+        setTimeout(function() {
+          if (boot.parentNode) boot.parentNode.removeChild(boot);
+        }, 280);
+      }
+      window.moveraAppReady = clear;
+      setTimeout(clear, 20000);
+    })();
+    // The live site is redeployed often and its app bundle is fingerprinted
+    // (main.<sha>.dart.js). GitHub Pages lets a phone keep index.html for
+    // about ten minutes, so an installed app opened right after a deploy
+    // can ask for a bundle that no longer exists: the boot screen, then an
+    // empty page. Once, fetch a fresh index.html instead (the query string
+    // defeats the cache; the app ignores it).
+    window.moveraBootFailed = function() {
+      try {
+        if (sessionStorage.getItem('movera_boot_retry') === '1') return;
+        sessionStorage.setItem('movera_boot_retry', '1');
+      } catch (_) { return; }
+      var url = new URL(location.href);
+      url.searchParams.set('boot', String(Date.now()));
+      location.replace(url.toString());
+    };
+  </script>
+  <script>
+    // WebGL context losses, counted at the window (capture phase, so a
+    // canvas inside Flutter's view or a Google map reports here too). Safari
+    // evicts the oldest WebGL context past about 16 a page and under memory
+    // pressure; Flutter rebuilds its surface, which the rider sees as the
+    // screen going blank and coming back. Dart reads these counters into
+    // its log (lib/core/web/web_gpu.dart).
+    window.moveraGpu = {lost: 0, restored: 0, lastLostAt: null};
+    window.addEventListener('webglcontextlost', function() {
+      window.moveraGpu.lost += 1;
+      window.moveraGpu.lastLostAt = Date.now();
+    }, true);
+    window.addEventListener('webglcontextrestored', function() {
+      window.moveraGpu.restored += 1;
+    }, true);
+  </script>
+  <script src="movera_ride_snapshot_wipe.js"></script>
+  <!-- Map gestures: tilt follows zoom live during a pinch (like the driver app). -->
+  <script src="rider_map_camera.js"></script>
+  <script>
+    // A page restored from the back-forward cache already retains its live
+    // Flutter state. Do not reload it: installed PWAs use this path when they
+    // are backgrounded and a reload would discard an active ride search.
+
+    // Old Flutter builds used a service worker (flutter_service_worker.js) on
+    // this same GitHub Pages scope. Remove any surviving one and its caches
+    // before booting the current non-PWA app. Every worker is still removed
+    // except firebase-messaging-sw.js: Firebase web push registers that one
+    // when a build has Firebase configured, and removing it on every boot
+    // would silently break push after the next reload.
+    // The driver app is served from the same origin (its own path), and
+    // Cache Storage belongs to the whole origin: only the rider's own
+    // workers (its scope) and the old Flutter worker's caches (flutter-*)
+    // are removed, never the driver's (e.g. movera-push-prefs).
+    (function() {
+      var tasks = [];
+      var riderScope = new URL('./', document.baseURI).href;
+
+      function scriptOf(registration) {
+        var worker = registration.active || registration.waiting || registration.installing;
+        return worker && worker.scriptURL ? String(worker.scriptURL) : '';
+      }
+
+      function isRiderOwn(registration) {
+        return String(registration.scope || '').indexOf(riderScope) === 0;
+      }
+
+      if ('serviceWorker' in navigator) {
+        tasks.push(
+          navigator.serviceWorker.getRegistrations().then(function(registrations) {
+            return Promise.all(registrations.filter(function(registration) {
+              return isRiderOwn(registration) &&
+                scriptOf(registration).indexOf('firebase-messaging-sw.js') === -1;
+            }).map(function(registration) {
+              return registration.unregister();
+            }));
+          })
+        );
+      }
+
+      if ('caches' in window) {
+        tasks.push(
+          caches.keys().then(function(keys) {
+            return Promise.all(keys.filter(function(key) {
+              return String(key).indexOf('flutter-') === 0;
+            }).map(function(key) {
+              return caches.delete(key);
+            }));
+          })
+        );
+      }
+
+      // Cleanup is deliberately fire-and-forget. Flutter bootstrap below is
+      // deferred and must never wait for cache APIs or be interrupted by a
+      // reload after the engine has already started.
+      Promise.allSettled(tasks).catch(function() {});
+    })();
+
+    // Keep browser fetches fresh. Geocoding itself is performed by Flutter
+    // through the authenticated Movera API; this helper remains for non-sensitive
+    // web transport and preserves the established no-stale-cache contract.
+    window.moveraFetchJson = async function(url) {
+      var controller = new AbortController();
+      var timer = setTimeout(function() { controller.abort(); }, 8000);
+      try {
+        var response = await fetch(url, {
+          method: 'GET',
+          mode: 'cors',
+          cache: 'no-store',
+          signal: controller.signal,
+          headers: { 'Accept': 'application/json' }
+        });
+        if (!response.ok) return null;
+        return await response.json();
+      } catch (_) {
+        return null;
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+
+    // Geocoding is performed by Flutter through the authenticated Movera API.
+    // Do not expose rider addresses or coordinates to public browser-side
+    // geocoding services from this shell.
+
+    window.moveraDeviceHeading = null;
+    window.moveraHeadingStarted = false;
+    window.moveraHeadingStartPromise = null;
+    window.moveraHeadingListenerCount = 0;
+    window.moveraHeadingPermission = 'auto';
+    window._moveraSawAbsoluteHeading = false;
+    window._moveraHeadingArmed = false;
+    window._moveraGestureAsked = false;
+    window._moveraLastAskAt = 0;
+
+    window.moveraBrowserInfo = function() {
+      var ua = navigator.userAgent || '';
+      var ios = /iPad|iPhone|iPod/.test(ua) ||
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      var standalone = navigator.standalone === true;
+      var knownInApp = /CriOS|FxiOS|EdgiOS|OPiOS|DuckDuckGo|Instagram|FBAN|FBAV|Line\/|LinkedIn|Twitter|GSA\/|MicroMessenger|Snapchat|Pinterest|Reddit|Discord|Telegram|Slack|WhatsApp|\bGrok\b|GitHub/.test(ua);
+      var hasSafariToken = /Safari\//.test(ua);
+      var hasVersionToken = /Version\//.test(ua);
+      var safari = ios && hasSafariToken && hasVersionToken &&
+        !/CriOS|FxiOS|EdgiOS|OPiOS|GSA\//.test(ua);
+      var inApp = ios && !safari;
+      var kind = safari ? 'safari' : (inApp ? 'in-app' : (ios ? 'ios-other' : 'other'));
+      return {
+        ua: ua,
+        ios: ios,
+        standalone: standalone,
+        safari: safari,
+        inApp: inApp,
+        knownInApp: knownInApp,
+        kind: kind,
+        secure: !!window.isSecureContext
+      };
+    };
+
+    window.moveraHeadingDebug = {
+      ua: navigator.userAgent || '',
+      browserKind: 'other',
+      isIOS: false,
+      inAppBrowser: false,
+      safari: false,
+      standalone: false,
+      secure: !!window.isSecureContext,
+      hasDeviceOrientationEvent: typeof DeviceOrientationEvent !== 'undefined',
+      hasRequestPermission: false,
+      permission: 'auto',
+      permissionRequestRan: false,
+      permissionResult: null,
+      permissionError: null,
+      gestureAttempts: 0,
+      started: false,
+      listenerCount: 0,
+      orientationEvents: 0,
+      absoluteEvents: 0,
+      lastAlpha: null,
+      lastWebkitCompassHeading: null,
+      lastEventType: null,
+      lastEventAbsolute: null,
+      calculatedHeading: null,
+      dartHeading: null,
+      dartCompassActive: false,
+      dartStartResult: null,
+      dartStartError: null,
+      puckHeading: null,
+      brokenStage: 'permission: waiting for user gesture',
+      note: ''
+    };
+
+    window.moveraBrokenStage = function() {
+      var d = window.moveraHeadingDebug;
+      if (!d.hasDeviceOrientationEvent) {
+        return 'events: DeviceOrientationEvent missing';
+      }
+      if (d.hasRequestPermission && d.permission !== 'granted') {
+        if (d.permissionError && /NotAllowedError|user gesture|permission/i.test(String(d.permissionError))) {
+          return 'permission: request was not a trusted browser gesture';
+        }
+        if (d.permission === 'denied' && d.inAppBrowser) {
+          return 'permission: in-app WKWebView silent deny (open in Safari)';
+        }
+        if (d.permission === 'denied') {
+          return 'permission: Safari/user denied motion access';
+        }
+        if (!d.permissionRequestRan) {
+          return 'permission: request never ran — waiting for a real tap';
+        }
+        return 'permission: waiting for grant (tap again to retry)';
+      }
+      if (d.orientationEvents === 0 && d.absoluteEvents === 0) {
+        if (d.permission === 'granted' || !d.hasRequestPermission) {
+          return 'events: no deviceorientation after start';
+        }
+        return 'events: none yet';
+      }
+      if (d.calculatedHeading == null) {
+        return 'calculated heading: events have no webkitCompassHeading/alpha';
+      }
+      if (d.dartHeading == null) {
+        return 'Dart: JS heading not received by poller';
+      }
+      return 'puck: dart has heading — bitmap should rotate';
+    };
+
+    window.moveraRefreshHeadingDebug = function() {
+      var info = window.moveraBrowserInfo();
+      var d = window.moveraHeadingDebug;
+      d.ua = info.ua;
+      d.browserKind = info.kind;
+      d.isIOS = info.ios;
+      d.inAppBrowser = info.inApp;
+      d.safari = info.safari;
+      d.standalone = info.standalone;
+      d.secure = info.secure;
+      d.hasDeviceOrientationEvent = typeof DeviceOrientationEvent !== 'undefined';
+      d.hasRequestPermission = window.moveraNeedsOrientationPermission();
+      d.permission = window.moveraHeadingPermission;
+      d.started = !!window.moveraHeadingStarted;
+      d.listenerCount = window.moveraHeadingListenerCount || 0;
+      d.calculatedHeading = window.moveraDeviceHeading;
+      if (typeof window.moveraPuckHeading === 'number') d.puckHeading = window.moveraPuckHeading;
+      if (typeof window.moveraDartStartResult === 'boolean') d.dartStartResult = window.moveraDartStartResult;
+      if (window.moveraDartStartError) d.dartStartError = String(window.moveraDartStartError);
+      d.brokenStage = window.moveraBrokenStage();
+      if (info.inApp && d.hasRequestPermission && d.permission === 'denied') {
+        d.note = 'This in-app browser cannot grant motion permission. Open the same URL in Safari.';
+      } else if (info.safari && d.permission === 'denied') {
+        d.note = 'Safari denied motion. Settings → Safari → Motion & Orientation Access, then reload.';
+      } else if (info.safari && d.permission !== 'granted') {
+        d.note = 'Waiting for a real tap so iOS can prompt for motion.';
+      } else {
+        d.note = '';
+      }
+      return d;
+    };
+
+    window.moveraHeadingSnapshot = function() {
+      return JSON.parse(JSON.stringify(window.moveraRefreshHeadingDebug()));
+    };
+
+    window.moveraWrapHeading = function(value) {
+      var heading = Number(value) % 360;
+      if (heading < 0) heading += 360;
+      return heading;
+    };
+
+    window.moveraScreenAngle = function() {
+      if (screen.orientation && typeof screen.orientation.angle === 'number') {
+        return screen.orientation.angle;
+      }
+      if (typeof window.orientation === 'number') return window.orientation;
+      return 0;
+    };
+
+    window.moveraHeadingFromEvent = function(event) {
+      var heading = null;
+      if (typeof event.webkitCompassHeading === 'number' && isFinite(event.webkitCompassHeading)) {
+        heading = event.webkitCompassHeading;
+      } else if (typeof event.alpha === 'number' && isFinite(event.alpha)) {
+        heading = 360 - event.alpha;
+      }
+      if (heading == null || !isFinite(heading)) return null;
+      return window.moveraWrapHeading(heading + window.moveraScreenAngle());
+    };
+
+    window._moveraOnOrientation = function(event) {
+      if (!event) return;
+      var isAbsolute = event.type === 'deviceorientationabsolute';
+      if (isAbsolute) {
+        window.moveraHeadingDebug.absoluteEvents += 1;
+      } else {
+        window.moveraHeadingDebug.orientationEvents += 1;
+      }
+      window.moveraHeadingDebug.lastEventType = event.type;
+      window.moveraHeadingDebug.lastEventAbsolute = !!event.absolute;
+      window.moveraHeadingDebug.lastAlpha =
+        (typeof event.alpha === 'number' && isFinite(event.alpha)) ? event.alpha : null;
+      window.moveraHeadingDebug.lastWebkitCompassHeading =
+        (typeof event.webkitCompassHeading === 'number' && isFinite(event.webkitCompassHeading))
+          ? event.webkitCompassHeading
+          : null;
+      var heading = window.moveraHeadingFromEvent(event);
+      if (heading == null) return;
+      var fromWebkit = typeof event.webkitCompassHeading === 'number' &&
+        isFinite(event.webkitCompassHeading);
+      if (!isAbsolute && window._moveraSawAbsoluteHeading && !fromWebkit) {
+        return;
+      }
+      if (isAbsolute) window._moveraSawAbsoluteHeading = true;
+      window.moveraDeviceHeading = heading;
+      window.moveraHeadingDebug.calculatedHeading = heading;
+    };
+
+    window.moveraAttachHeadingListeners = function() {
+      window.removeEventListener('deviceorientationabsolute', window._moveraOnOrientation, true);
+      window.removeEventListener('deviceorientation', window._moveraOnOrientation, true);
+      window.addEventListener('deviceorientationabsolute', window._moveraOnOrientation, true);
+      window.addEventListener('deviceorientation', window._moveraOnOrientation, true);
+      window.moveraHeadingListenerCount = 2;
+    };
+
+    window.moveraStopHeading = function() {
+      if (window._moveraOnOrientation) {
+        window.removeEventListener('deviceorientationabsolute', window._moveraOnOrientation, true);
+        window.removeEventListener('deviceorientation', window._moveraOnOrientation, true);
+      }
+      window.moveraHeadingStarted = false;
+      window.moveraHeadingStartPromise = null;
+      window.moveraHeadingListenerCount = 0;
+      window._moveraSawAbsoluteHeading = false;
+      // Do not freeze permission/retry state. A later real gesture may start again.
+    };
+
+    window.moveraInjectHeading = function(deg) {
+      var value = Number(deg);
+      if (!Number.isFinite(value)) return null;
+      window.moveraDeviceHeading = window.moveraWrapHeading(value);
+      window.moveraHeadingDebug.calculatedHeading = window.moveraDeviceHeading;
+      return window.moveraDeviceHeading;
+    };
+
+    // Public releases intentionally do not install the Dart QA opener or the
+    // RideCheck simulator. With a debug build or MOVERA_QA, Flutter installs
+    // window.moveraSimulateRideCheck (it queues a Safety event, so it must
+    // never exist in a public release).
+    window.moveraSafetySnapshot = function() {
+      try { return JSON.parse(window.moveraSafetySnapshotJson || '{}'); } catch (e) { return {}; }
+    };
+
+    window.moveraNeedsOrientationPermission = function() {
+      return typeof DeviceOrientationEvent !== 'undefined' &&
+        typeof DeviceOrientationEvent.requestPermission === 'function';
+    };
+
+    // iOS requires requestPermission() on the same stack as a real browser
+    // gesture. Flutter canvas taps are not trusted. Capture-phase window
+    // listeners are. Failed/rejected attempts must NOT lock later retries.
+    window.moveraRequestHeadingFromGesture = function() {
+      window._moveraGestureAsked = true;
+      window.moveraHeadingDebug.gestureAttempts += 1;
+      if (window.moveraHeadingStarted && window.moveraHeadingPermission === 'granted') {
+        return;
+      }
+      try {
+        if (window.moveraNeedsOrientationPermission()) {
+          window.moveraHeadingDebug.permissionRequestRan = true;
+          DeviceOrientationEvent.requestPermission().then(function(permission) {
+            window.moveraHeadingDebug.permissionResult = String(permission);
+            window.moveraHeadingDebug.permissionError = null;
+            if (permission === 'granted') {
+              window.moveraHeadingPermission = 'granted';
+              window.moveraAttachHeadingListeners();
+              window.moveraHeadingStarted = true;
+            } else {
+              window.moveraHeadingPermission = 'denied';
+              // Still attach: some WKWebViews fire events after a silent deny.
+              window.moveraAttachHeadingListeners();
+            }
+            window.moveraRefreshHeadingDebug();
+          }).catch(function(err) {
+            window.moveraHeadingDebug.permissionError =
+              String(err && err.message ? err.message : err);
+            // NotAllowedError means this tap was not trusted. Keep retrying.
+            window.moveraRefreshHeadingDebug();
+          });
+          try {
+            if (typeof DeviceMotionEvent !== 'undefined' &&
+                typeof DeviceMotionEvent.requestPermission === 'function') {
+              DeviceMotionEvent.requestPermission().then(function() {}).catch(function() {});
+            }
+          } catch (_) {}
+          return;
+        }
+      } catch (err) {
+        window.moveraHeadingDebug.permissionError = String(err && err.message ? err.message : err);
+      }
+      window.moveraStartHeading({fromGesture: true});
+    };
+
+    window.moveraStartHeading = async function(opts) {
+      var fromGesture = !!(opts && opts.fromGesture);
+      if (window.moveraHeadingStarted) return true;
+      if (window.moveraHeadingPermission === 'denied' && !fromGesture) return false;
+      if (window.moveraNeedsOrientationPermission() &&
+          !fromGesture &&
+          window.moveraHeadingPermission !== 'granted') {
+        // Do not call requestPermission outside a user gesture. Dart/Home
+        // startup would steal the iPhone prompt and fail.
+        return false;
+      }
+      if (window.moveraHeadingStartPromise) return window.moveraHeadingStartPromise;
+      window.moveraHeadingStartPromise = (async function() {
+        try {
+          if (typeof DeviceOrientationEvent === 'undefined' &&
+              window.moveraHeadingPermission !== 'granted') {
+            return false;
+          }
+          if (window.moveraNeedsOrientationPermission() &&
+              window.moveraHeadingPermission !== 'granted') {
+            window.moveraHeadingDebug.permissionRequestRan = true;
+            var permission = await DeviceOrientationEvent.requestPermission();
+            window.moveraHeadingDebug.permissionResult = String(permission);
+            if (permission !== 'granted') {
+              window.moveraHeadingPermission = 'denied';
+              window.moveraAttachHeadingListeners();
+              return false;
+            }
+            window.moveraHeadingPermission = 'granted';
+          }
+          window.moveraAttachHeadingListeners();
+          window.moveraHeadingStarted = true;
+          return true;
+        } catch (err) {
+          window.moveraHeadingDebug.permissionError =
+            String(err && err.message ? err.message : err);
+          return false;
+        }
+      })();
+      var started = await window.moveraHeadingStartPromise;
+      if (!started) window.moveraHeadingStartPromise = null;
+      window.moveraRefreshHeadingDebug();
+      return started;
+    };
+
+    // Owner 2026-11-07 (item 10): the Motion & Orientation prompt is asked
+    // only when the rider taps "my position" (Home calls this from that
+    // tap), never on the first tap after every start. The rest of that same
+    // tap (touchend / click, trusted events) asks once; then it disarms.
+    window.moveraArmHeadingFromGesture = function() {
+      if (window.moveraHeadingStarted && window.moveraHeadingPermission === 'granted') {
+        return;
+      }
+      if (window._moveraHeadingArmed) return;
+      window._moveraHeadingArmed = true;
+      var disarm = function() {
+        window._moveraHeadingArmed = false;
+        window.removeEventListener('pointerdown', arm, true);
+        window.removeEventListener('touchstart', arm, true);
+        window.removeEventListener('touchend', arm, true);
+        window.removeEventListener('click', arm, true);
+      };
+      var arm = function() {
+        var now = Date.now();
+        if (now - window._moveraLastAskAt < 350) return;
+        window._moveraLastAskAt = now;
+        disarm();
+        window.moveraRequestHeadingFromGesture();
+      };
+      window.addEventListener('pointerdown', arm, true);
+      window.addEventListener('touchstart', arm, true);
+      window.addEventListener('touchend', arm, true);
+      window.addEventListener('click', arm, true);
+    };
+    // Do not stop heading on pagehide — iOS fires it for the motion prompt
+    // and for backgrounding, which previously killed listeners after grant.
+  </script>
+  <script>
+    // Owner 2026-11-03 (LT-4 "load on open"): Google Maps JavaScript is not
+    // loaded with the page any more. The deploy writes its address into
+    // window.moveraMapsSrc (just above the app's start script); the first map
+    // on screen calls this (lib/core/web/web_maps_available_web.dart) and the
+    // map waits for it as before (rider-r4-20).
+    // Finder C3: a failed load (a network switch, a tunnel) frees the
+    // loader again, so the map's next ask (it asks again while it waits)
+    // loads it instead of leaving every map unavailable until a reload.
+    window.moveraLoadGoogleMaps = function() {
+      if (window.moveraGoogleMapsRequested || !window.moveraMapsSrc) return;
+      window.moveraGoogleMapsRequested = true;
+      var script = document.createElement('script');
+      script.src = window.moveraMapsSrc;
+      script.async = true;
+      // Fast start: the map is built on this signal, not at a later check.
+      script.onload = function() {
+        try { window.dispatchEvent(new Event('movera-maps-ready')); } catch (_) {}
+      };
+      script.onerror = function() {
+        window.moveraGoogleMapsRequested = false;
+        if (script.parentNode) script.parentNode.removeChild(script);
+      };
+      document.head.appendChild(script);
+    };
+  </script>
+  <script id="movera-start-locale">
+    // L-RIDER-LOCALE-START: Flutter's engine makes an Intl.Locale of every
+    // navigator.languages entry before the app starts, and one code it
+    // cannot read (en-US@posix, C, sv_SE) ends the start: an empty page.
+    // Give it only codes it can read: sv_SE becomes sv-SE, what follows a
+    // "." or "@" goes, a code that still cannot be read is left out. The
+    // order stays. A browser with good codes is not touched at all.
+    (function() {
+      if (typeof Intl === 'undefined' || typeof Intl.Locale !== 'function') return;
+      var own = Object.getOwnPropertyDescriptor(navigator, 'languages') ||
+        Object.getOwnPropertyDescriptor(Object.getPrototypeOf(navigator), 'languages');
+      if (!own || !own.get) return;
+      function readable(code) {
+        try { new Intl.Locale(code); return true; } catch (_) { return false; }
+      }
+      function given() { return own.get.call(navigator); }
+      function good(list) { return !list || Array.prototype.every.call(list, readable); }
+      function cleaned() {
+        var list = given();
+        if (good(list)) return list;
+        return Array.prototype.map.call(list, function(code) {
+          return readable(code) ? code : String(code).split(/[.@]/)[0].replace(/_/g, '-');
+        }).filter(readable);
+      }
+      var set = false;
+      function check() {
+        if (set || good(given())) return;
+        try {
+          Object.defineProperty(navigator, 'languages', { get: cleaned, configurable: true });
+          set = true;
+        } catch (_) {}
+      }
+      check();
+      // Before Flutter's own listener, which reads the languages again.
+      window.addEventListener('languagechange', check);
+    })();
+  </script>
+  <script src="flutter_bootstrap.js" defer onerror="window.moveraBootFailed && window.moveraBootFailed()"></script>
+  <script>
+    // Fast start (REMINDERS 144/145): a rider whose last start opened Home
+    // (the app writes this flag) gets Maps JavaScript loading now, with the
+    // page, behind the intro. The sign-in screen still loads it only on
+    // open (LT-4). The loader runs once: the map's own request later is a
+    // no-op, so there is never a second script. The deploy sets
+    // window.moveraMapsSrc just above the start script, so it is set here.
+    (function() {
+      try {
+        if (localStorage.getItem('flutter.movera.web.home_first') === 'true') {
+          window.moveraLoadGoogleMaps();
+        }
+      } catch (_) {}
+    })();
+  </script>
+</body>
+</html>
