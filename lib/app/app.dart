@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:movera_rider/core/l10n/rider_framework_texts.dart';
 import 'package:movera_rider/core/preview/preview_mode.dart';
@@ -17,6 +18,7 @@ import 'package:movera_rider/features/auth/presentation/auth_navigation.dart';
 import 'package:movera_rider/features/auth/presentation/sign_in.dart';
 import 'package:movera_rider/features/ride_booking/presentation/ride_restore_gate.dart';
 import 'package:movera_rider/app/movera_scroll_behavior.dart';
+import 'package:movera_rider/website/website_entry.dart';
 
 /// Lets the DI container send the rider to Sign in on session expiry without
 /// importing presentation (ARCH-17). Idempotent.
@@ -96,7 +98,11 @@ class MoveraApp extends StatelessWidget {
                 ),
               ),
             ),
-            home: RideRestoreGate(key: RideRestoreGate.gateKey),
+            // Website: the landing page first (design/approved-page.html);
+            // its booking buttons open RideRestoreGate.
+            home: kIsWeb
+                ? const WebsiteEntry()
+                : RideRestoreGate(key: RideRestoreGate.gateKey),
           ),
         ),
       ),
