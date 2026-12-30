@@ -3,6 +3,7 @@ import 'package:movera_rider/website/landing_style.dart';
 
 /// Owner 2026-12-30: a "Se priser" button fixed at the bottom. It slides up
 /// once the page is scrolled down about 700 px and hides again near the top.
+/// Full width at the very bottom, above the phone's home line.
 class LandingPriceBar extends StatelessWidget {
   const LandingPriceBar({
     super.key,
@@ -18,7 +19,7 @@ class LandingPriceBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AnimatedSlide(
-    offset: visible ? Offset.zero : const Offset(0, 1.6),
+    offset: visible ? Offset.zero : const Offset(0, 1.2),
     duration: const Duration(milliseconds: 250),
     curve: Curves.easeOut,
     child: IgnorePointer(
@@ -27,10 +28,12 @@ class LandingPriceBar extends StatelessWidget {
         label: 'Se priser',
         onTap: onBook,
         child: Container(
-          height: 54,
+          height: 54 + MediaQuery.paddingOf(context).bottom,
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.paddingOf(context).bottom,
+          ),
           decoration: const BoxDecoration(
             color: Lc.navy,
-            borderRadius: BorderRadius.all(Radius.circular(14)),
             boxShadow: [
               BoxShadow(
                 color: Color(0x330B1220),

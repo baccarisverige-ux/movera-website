@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:movera_rider/website/landing_footer.dart';
 import 'package:movera_rider/website/landing_hero.dart';
 import 'package:movera_rider/website/landing_price_bar.dart';
@@ -21,10 +22,31 @@ class WebsiteLanding extends StatefulWidget {
 class _WebsiteLandingState extends State<WebsiteLanding> {
   bool _priceBar = false;
 
+  /// Owner 2026-12-30: the sticky top hides while scrolling down and comes
+  /// back on scrolling up or near the top.
+  bool _topBar = true;
+
+  /// Closer to the top than this, the sticky top always shows.
+  static const _topBarNearTop = 80.0;
+
   bool _onScroll(ScrollNotification n) {
-    if (n.depth == 0) {
-      final show = n.metrics.pixels >= LandingPriceBar.showAfter;
-      if (show != _priceBar) setState(() => _priceBar = show);
+    if (n.depth != 0) return false;
+    final pixels = n.metrics.pixels;
+    final show = pixels >= LandingPriceBar.showAfter;
+    var top = _topBar;
+    if (pixels < _topBarNearTop) {
+      top = true;
+    } else if (n is UserScrollNotification) {
+      // Only the visitor's own scrolling: the viewport grows as the top
+      // hides, and a clamp at the end must not bring it back.
+      if (n.direction == ScrollDirection.reverse) top = false;
+      if (n.direction == ScrollDirection.forward) top = true;
+    }
+    if (show != _priceBar || top != _topBar) {
+      setState(() {
+        _priceBar = show;
+        _topBar = top;
+      });
     }
     return false;
   }
@@ -39,7 +61,15 @@ class _WebsiteLandingState extends State<WebsiteLanding> {
           constraints: const BoxConstraints(maxWidth: landingWidth),
           child: Column(
             children: [
-              LandingTopBar(onBook: onBook),
+              ClipRect(
+                child: AnimatedAlign(
+                  alignment: Alignment.bottomCenter,
+                  heightFactor: _topBar ? 1 : 0,
+                  duration: const Duration(milliseconds: 250),
+                  curve: Curves.easeOut,
+                  child: LandingTopBar(onBook: onBook),
+                ),
+              ),
               Expanded(
                 // The design page shows no scrollbar of its own.
                 child: Stack(
@@ -69,9 +99,9 @@ class _WebsiteLandingState extends State<WebsiteLanding> {
                       ),
                     ),
                     Positioned(
-                      left: 16,
-                      right: 16,
-                      bottom: 16,
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
                       child: LandingPriceBar(
                         visible: _priceBar,
                         onBook: onBook,
