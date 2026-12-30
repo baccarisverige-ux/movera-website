@@ -79,36 +79,28 @@ class LandingTopBar extends StatelessWidget {
         LandingTap(
           label: 'Ladda ner appen',
           onTap: onBook,
+          // Owner 2026-12-30: one thin line, 40 px.
           child: Container(
-            height: 58,
+            height: 40,
             color: Lc.green,
-            child: Column(
+            child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    svgIcon(Icons24.download, 17),
-                    const SizedBox(width: 8),
-                    Text(
-                      'Ladda ner appen',
-                      style: inter(
-                        15,
-                        weight: FontWeight.w700,
-                        color: Lc.white,
-                        height: 17.3 / 15,
-                      ),
-                    ),
-                  ],
+                svgIcon(Icons24.download, 14),
+                const SizedBox(width: 6),
+                Text(
+                  'Ladda ner appen',
+                  style: inter(13, weight: FontWeight.w600, color: Lc.white),
                 ),
-                const SizedBox(height: 2),
+                Container(
+                  width: 1,
+                  height: 14,
+                  margin: const EdgeInsets.symmetric(horizontal: 10),
+                  color: const Color(0x54FFFFFF),
+                ),
                 Text(
                   'Finns för iPhone och Android',
-                  style: inter(
-                    11,
-                    color: const Color(0xD9FFFFFF),
-                    height: 12.6 / 11,
-                  ),
+                  style: inter(11.5, color: const Color(0xCCFFFFFF)),
                 ),
               ],
             ),

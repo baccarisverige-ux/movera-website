@@ -13,3 +13,14 @@ Built with `flutter build web --release` (Flutter 3.47.7) and shot with Playwrig
 2. The moving parts (the car on its route, the green glow, the pulsing pickup dot, the three typing dots) are caught at a different moment than in the design shot.
 3. Text is drawn by Flutter with the app's own Inter files, not by Chrome with the computer's Inter. Letter shapes can differ slightly, and small footer text looks a little heavier.
 4. Wider than 390 px, the page stays a 390 px column in the middle. The design shows only 390 px.
+
+## Version 2 (owner change, 2026-12-30)
+
+Two changes the owner approved: the green "Ladda ner appen" bar is one 40 px line, and a "Se priser" button stays at the bottom once the page is scrolled down 700 px.
+
+- `v2-top-390.png`: the top of the page with the thinner bar. The bottom button is hidden.
+- `v2-scrolled-1200px-390.png`: scrolled 1200 px. The bottom "Se priser" button shows.
+- `v2-back-near-top-390.png`: scrolled back to 200 px. The button is hidden again.
+- `v2-after-bottom-se-priser-390.png`: after tapping the bottom button, the app's Home opens with "Where to?".
+
+The full-page files above show version 1. With the thinner bar, the page is now 18 px shorter.
