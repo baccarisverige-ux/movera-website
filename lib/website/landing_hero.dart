@@ -33,105 +33,115 @@ Path _routePath() {
   return path;
 }
 
-/// The first block (owner 2026-12-30, design/topbar/booking-panel-approved.png
-/// without its two fields): the map with the moving car and the pickup
-/// chip, and under it, edge to edge, the "Nu" and "Senare" tabs.
+/// The first block: title, map with the moving car, pickup chip and
+/// "Boka på webben".
 class LandingHero extends StatelessWidget {
-  const LandingHero({super.key, required this.onBook, required this.onLater});
+  const LandingHero({super.key, required this.onBook});
 
-  /// "Nu": book now.
   final VoidCallback onBook;
-
-  /// "Senare": book for a later time.
-  final VoidCallback onLater;
-
-  /// The part of the map that shows: the whole route, car and chip.
-  static const _mapHeight = 260.0;
-
-  /// The map is drawn 500 px high (390 wide); this much of its top is cut.
-  static const _mapTop = 172.0;
-
-  static const _tabHeight = 50.0;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SizedBox(
-          height: _mapHeight,
-          child: ClipRect(
-            child: ColoredBox(
-              color: const Color(0xFFF3F6F9),
-              child: Stack(
-                children: [
-                  const Positioned(
-                    left: 0,
-                    top: -_mapTop,
-                    width: landingWidth,
-                    height: 500,
-                    child: FittedBox(child: _MovingMap()),
-                  ),
-                  // A soft start under the white top.
-                  const Positioned(
-                    left: 0,
-                    right: 0,
-                    top: 0,
-                    height: 36,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [Color(0xCCFFFFFF), Color(0x00FFFFFF)],
-                        ),
-                      ),
-                    ),
-                  ),
-                  const Positioned(
-                    left: 14,
-                    top: 360 - _mapTop,
-                    child: _PickupChip(),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        SizedBox(
-          height: _tabHeight,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+    return SizedBox(
+      height: 640,
+      child: ClipRect(
+        child: ColoredBox(
+          color: const Color(0xFFF3F6F9),
+          child: Stack(
             children: [
-              Expanded(
-                child: LandingTap(
-                  label: 'Nu',
-                  onTap: onBook,
-                  child: ColoredBox(
-                    color: Lc.white,
-                    child: Center(
-                      child: Text(
-                        'Nu',
-                        style: inter(16, weight: FontWeight.w700),
-                      ),
+              const Positioned(
+                left: 0,
+                top: 90,
+                width: landingWidth,
+                height: 500,
+                child: FittedBox(child: _MovingMap()),
+              ),
+              const Positioned(
+                left: 0,
+                right: 0,
+                top: 0,
+                height: 360,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Lc.white, Lc.white, Color(0x00FFFFFF)],
+                      stops: [0, .6, 1],
                     ),
                   ),
                 ),
               ),
-              Expanded(
-                child: LandingTap(
-                  label: 'Senare',
-                  onTap: onLater,
-                  child: ColoredBox(
-                    color: const Color(0xFFECEEF1),
-                    child: Center(
+              Positioned(
+                left: 24,
+                right: 24,
+                top: 30,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Din resa.\nNu eller senare.',
+                      style: serif(52, height: 1.03, letterSpacing: -.6),
+                    ),
+                    const SizedBox(height: 14),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 300),
                       child: Text(
-                        'Senare',
+                        'Åk direkt eller boka i förväg. Du ser priset innan '
+                        'du bokar.',
                         style: inter(
-                          16,
-                          weight: FontWeight.w500,
-                          color: const Color(0xFF64748B),
+                          15.5,
+                          weight: FontWeight.w700,
+                          color: const Color(0xFF4B5565),
+                          height: 1.5,
                         ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Positioned(left: 14, top: 450, child: _PickupChip()),
+              Positioned(
+                left: 22,
+                right: 22,
+                bottom: 26,
+                height: 56,
+                child: LandingTap(
+                  label: 'Boka på webben',
+                  onTap: onBook,
+                  child: DecoratedBox(
+                    decoration: const BoxDecoration(
+                      color: Lc.white,
+                      borderRadius: BorderRadius.all(Radius.circular(999)),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Color(0x260B1220),
+                          offset: Offset(0, 10),
+                          blurRadius: 30,
+                        ),
+                      ],
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 24, right: 8),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Boka på webben',
+                              style: inter(16, weight: FontWeight.w600),
+                            ),
+                          ),
+                          Container(
+                            width: 42,
+                            height: 42,
+                            alignment: Alignment.center,
+                            decoration: const BoxDecoration(
+                              color: Lc.green,
+                              shape: BoxShape.circle,
+                            ),
+                            child: svgIcon(Icons24.goArrow, 16),
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -140,7 +150,7 @@ class LandingHero extends StatelessWidget {
             ],
           ),
         ),
-      ],
+      ),
     );
   }
 }
