@@ -18,6 +18,10 @@ abstract final class Lc {
 /// The page is drawn for this width (design body width).
 const double landingWidth = 390;
 
+/// Up to this screen width (phones) the page is scaled to fill the screen;
+/// wider screens show it at [landingWidth] in the middle.
+const double landingPhoneMaxWidth = 500;
+
 /// Inter text with CSS-like line height (leading split above and below).
 TextStyle inter(
   double size, {

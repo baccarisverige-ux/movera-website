@@ -54,65 +54,85 @@ class _WebsiteLandingState extends State<WebsiteLanding> {
   @override
   Widget build(BuildContext context) {
     final onBook = widget.onBook;
-    return Material(
-      color: Lc.white,
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: landingWidth),
-          child: Column(
+    final page = Column(
+      children: [
+        ClipRect(
+          child: AnimatedAlign(
+            alignment: Alignment.bottomCenter,
+            heightFactor: _topBar ? 1 : 0,
+            duration: const Duration(milliseconds: 250),
+            curve: Curves.easeOut,
+            child: LandingTopBar(onBook: onBook),
+          ),
+        ),
+        Expanded(
+          // The design page shows no scrollbar of its own.
+          child: Stack(
             children: [
-              ClipRect(
-                child: AnimatedAlign(
-                  alignment: Alignment.bottomCenter,
-                  heightFactor: _topBar ? 1 : 0,
-                  duration: const Duration(milliseconds: 250),
-                  curve: Curves.easeOut,
-                  child: LandingTopBar(onBook: onBook),
+              NotificationListener<ScrollNotification>(
+                onNotification: _onScroll,
+                child: ScrollConfiguration(
+                  behavior: ScrollConfiguration.of(
+                    context,
+                  ).copyWith(scrollbars: false),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        LandingHero(onBook: onBook),
+                        LandingBooking(onBook: onBook),
+                        const LandingIntro(),
+                        const WidePicture(Pics.phones),
+                        const SizedBox(height: 28),
+                        LandingDarkCard(onBook: onBook),
+                        const SizedBox(height: 40),
+                        const LandingPictures(),
+                        const LandingFooter(),
+                      ],
+                    ),
+                  ),
                 ),
               ),
-              Expanded(
-                // The design page shows no scrollbar of its own.
-                child: Stack(
-                  children: [
-                    NotificationListener<ScrollNotification>(
-                      onNotification: _onScroll,
-                      child: ScrollConfiguration(
-                        behavior: ScrollConfiguration.of(
-                          context,
-                        ).copyWith(scrollbars: false),
-                        child: SingleChildScrollView(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              LandingHero(onBook: onBook),
-                              LandingBooking(onBook: onBook),
-                              const LandingIntro(),
-                              const WidePicture(Pics.phones),
-                              const SizedBox(height: 28),
-                              LandingDarkCard(onBook: onBook),
-                              const SizedBox(height: 40),
-                              const LandingPictures(),
-                              const LandingFooter(),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      child: LandingPriceBar(
-                        visible: _priceBar,
-                        onBook: onBook,
-                      ),
-                    ),
-                  ],
-                ),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: LandingPriceBar(visible: _priceBar, onBook: onBook),
               ),
             ],
           ),
         ),
+      ],
+    );
+    return Material(
+      color: Lc.white,
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final width = box.maxWidth;
+          // Owner 2026-12-30: on a phone wider than the 390 px design the
+          // page grows to the full screen width, with the same proportions,
+          // so no white strip is left at the sides.
+          if (width > landingWidth &&
+              width <= landingPhoneMaxWidth &&
+              box.hasBoundedHeight) {
+            final scale = width / landingWidth;
+            return FittedBox(
+              fit: BoxFit.fill,
+              alignment: Alignment.topLeft,
+              child: SizedBox(
+                width: landingWidth,
+                height: box.maxHeight / scale,
+                child: page,
+              ),
+            );
+          }
+          return Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: landingWidth),
+              child: page,
+            ),
+          );
+        },
       ),
     );
   }
