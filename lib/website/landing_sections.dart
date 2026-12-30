@@ -398,111 +398,109 @@ class LandingDarkCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(30),
-        child: ColoredBox(
-          color: Lc.deepCard,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const WidePicture(Pics.about),
-              // The phone's shadow lies over the gradient below it, as the
-              // design's CSS filter does.
-              Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Container(
-                        color: _aboutGreen,
-                        // The design's inline picture leaves 4 px under it.
-                        padding: const EdgeInsets.only(top: 10, bottom: 4),
-                        child: const FractionallySizedBox(
-                          widthFactor: .62,
-                          child: WidePicture(Pics.phone, visible: false),
-                        ),
+    // Full width: the card reaches both screen edges.
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(30),
+      child: ColoredBox(
+        color: Lc.deepCard,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const WidePicture(Pics.about),
+            // The phone's shadow lies over the gradient below it, as the
+            // design's CSS filter does.
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Container(
+                      color: _aboutGreen,
+                      // The design's inline picture leaves 4 px under it.
+                      padding: const EdgeInsets.only(top: 10, bottom: 4),
+                      child: const FractionallySizedBox(
+                        widthFactor: .62,
+                        child: WidePicture(Pics.phone, visible: false),
                       ),
-                      _fade(320, _aboutFade),
-                    ],
-                  ),
-                  const Positioned(
-                    left: 0,
-                    right: 0,
-                    top: 10,
-                    child: FractionallySizedBox(
-                      widthFactor: .62,
-                      child: _DropShadowPicture(Pics.phone),
                     ),
-                  ),
-                ],
-              ),
-              Stack(
-                children: [
-                  const WidePicture(Pics.plan),
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    top: 0,
-                    child: _fade(80, const [_deep, _deepClear]),
-                  ),
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    child: _fade(140, const [_deepClear, _deep]),
-                  ),
-                  // "Boka nu" in the picture.
-                  _hotspot(
-                    Pics.plan,
-                    const Rect.fromLTRB(64, 1454, 269, 1557),
-                    'Boka nu',
-                    onBook,
-                  ),
-                ],
-              ),
-              _fade(70, const [_deep, Lc.deepCard]),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(22, 10, 22, 0),
-                child: DecoratedBox(
-                  decoration: const BoxDecoration(
-                    borderRadius: BorderRadius.all(Radius.circular(24)),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Color(0x73000000),
-                        offset: Offset(0, 24),
-                        blurRadius: 50,
-                      ),
-                    ],
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(24),
-                    child: const WidePicture(Pics.dlPhoto),
+                    _fade(320, _aboutFade),
+                  ],
+                ),
+                const Positioned(
+                  left: 0,
+                  right: 0,
+                  top: 10,
+                  child: FractionallySizedBox(
+                    widthFactor: .62,
+                    child: _DropShadowPicture(Pics.phone),
                   ),
                 ),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(top: 18, bottom: 38),
-                child: FractionallySizedBox(
-                  widthFactor: .86,
-                  child: Stack(
-                    children: [
-                      const WidePicture(Pics.dlLow),
-                      // "Ladda ner appen" in the picture.
-                      _hotspot(
-                        Pics.dlLow,
-                        const Rect.fromLTRB(65, 1511, 715, 1601),
-                        'Ladda ner appen',
-                        onBook,
-                      ),
-                    ],
-                  ),
+              ],
+            ),
+            Stack(
+              children: [
+                const WidePicture(Pics.plan),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  top: 0,
+                  child: _fade(80, const [_deep, _deepClear]),
+                ),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: _fade(140, const [_deepClear, _deep]),
+                ),
+                // "Boka nu" in the picture.
+                _hotspot(
+                  Pics.plan,
+                  const Rect.fromLTRB(64, 1454, 269, 1557),
+                  'Boka nu',
+                  onBook,
+                ),
+              ],
+            ),
+            _fade(70, const [_deep, Lc.deepCard]),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 10, 22, 0),
+              child: DecoratedBox(
+                decoration: const BoxDecoration(
+                  borderRadius: BorderRadius.all(Radius.circular(24)),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Color(0x73000000),
+                      offset: Offset(0, 24),
+                      blurRadius: 50,
+                    ),
+                  ],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(24),
+                  child: const WidePicture(Pics.dlPhoto),
                 ),
               ),
-            ],
-          ),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(top: 18, bottom: 38),
+              child: FractionallySizedBox(
+                widthFactor: .86,
+                child: Stack(
+                  children: [
+                    const WidePicture(Pics.dlLow),
+                    // "Ladda ner appen" in the picture.
+                    _hotspot(
+                      Pics.dlLow,
+                      const Rect.fromLTRB(65, 1511, 715, 1601),
+                      'Ladda ner appen',
+                      onBook,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
