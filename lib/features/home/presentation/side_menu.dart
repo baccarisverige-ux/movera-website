@@ -1,0 +1,486 @@
+import 'package:movera_rider/app/config/demo_features.dart';
+
+import 'dart:async';
+
+import 'package:movera_rider/app/theme/app_font.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:movera_rider/app/router/routes.dart';
+import 'package:movera_rider/app/di.dart';
+import 'package:movera_rider/core/constants/appassets.dart';
+import 'package:movera_rider/features/auth/presentation/biometric/biometric_screens.dart';
+import 'package:movera_rider/features/auth/presentation/sign_out_flow.dart';
+import 'package:movera_rider/features/history/presentation/ride_history_result.dart';
+import 'package:movera_rider/features/notifications/presentation/notifications.dart';
+import 'package:movera_rider/features/profile/presentation/account_widgets.dart';
+import 'package:movera_rider/features/profile/presentation/app_version_line.dart';
+import 'package:movera_rider/core/constants/app_version.dart';
+import 'package:movera_rider/features/profile/presentation/language_picker.dart';
+import 'package:movera_rider/features/profile/presentation/personal_info.dart';
+import 'package:movera_rider/features/profile/presentation/privacy.dart';
+import 'package:movera_rider/features/profile/presentation/refer_and_earn.dart';
+import 'package:movera_rider/features/profile/presentation/security.dart';
+import 'package:movera_rider/features/promotions/presentation/promotion_details_sheet.dart';
+import 'package:movera_rider/features/safety/presentation/safety_hub.dart';
+import 'package:movera_rider/features/saved_places/presentation/saved_places.dart';
+import 'package:movera_rider/features/support/presentation/support.dart';
+import 'package:movera_rider/app/deferred_screens.dart';
+import 'package:movera_rider/shared/formatters/money.dart';
+import 'package:movera_rider/core/config/trip_zone_config.dart';
+import 'package:movera_rider/core/contracts/money.dart';
+import 'package:movera_rider/shared/widgets/navigation_transition.dart';
+import 'package:movera_rider/l10n/l10n.dart';
+import 'package:movera_rider/shared/rider_look/rider_look.dart';
+import 'package:movera_rider/shared/rider_look_pages/rider_page.dart';
+import 'package:movera_rider/features/home/presentation/menu_look.dart';
+
+/// The rider's menu as a full-screen page (owner, APPROVED-menu-page-2): the
+/// owner's banner, then on a white sheet Where to, Wallet, three tiles,
+/// Support, the cards and the account rows. No name and no photo any more.
+/// The unDraw pictures it showed before stay in assets/images/menu.
+class RiderMenuPage extends StatelessWidget {
+  const RiderMenuPage({super.key, this.onStartBooking, this.onSchedule});
+
+  /// Called when the rider wants to book from here (the Where to card, or
+  /// Ride History's empty-state "Book a ride"): the menu leaves first and
+  /// Home opens Where to.
+  final VoidCallback? onStartBooking;
+
+  /// Called from the Later chip: the menu leaves and Home opens Book for
+  /// later.
+  final VoidCallback? onSchedule;
+
+  static Future<void> open(
+    BuildContext context, {
+    VoidCallback? onStartBooking,
+    VoidCallback? onSchedule,
+  }) {
+    return Navigator.of(context).push(
+      RightToLeftTransition(
+        RiderMenuPage(onStartBooking: onStartBooking, onSchedule: onSchedule),
+      ),
+    );
+  }
+
+  /// rider-u125: [name] lets pushPageOnce (a push tap, the Safety bridge)
+  /// see the page is already open instead of stacking a second copy.
+  Future<void> _pushPage(
+    BuildContext context,
+    Widget page, {
+    String? name,
+  }) async {
+    final nav = Navigator.of(context);
+    final result = await nav.push<Object?>(
+      RightToLeftTransition(page, settings: RouteSettings(name: name)),
+    );
+    if (!nav.mounted) return;
+    // FLOW-17: name, wallet balance and promotion may have changed there.
+    if (context.mounted) _MenuRefresh.refresh(context);
+    // D-026: Ride History's "Book a ride" goes to booking, not back here.
+    if (result == rideHistoryStartBookingResult) {
+      nav.pop();
+      onStartBooking?.call();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => _MenuRefresh(builder: _buildMenu);
+
+  Widget _buildMenu(BuildContext context) {
+    void leave(VoidCallback? action) {
+      Navigator.of(context).pop();
+      action?.call();
+    }
+
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      // Dark clock and icons on the light banner.
+      value: SystemUiOverlayStyle.dark,
+      child: Scaffold(
+        backgroundColor: Colors.white,
+        body: MenuSheetBody(
+          back: MenuBack(onTap: () => Navigator.of(context).maybePop()),
+          // Where to, Later and the banner's button leave the menu and go
+          // on on Home.
+          field: MenuWhereTo(
+            onWhereTo: () => leave(onStartBooking),
+            onLater: () => leave(onSchedule),
+          ),
+          onSchedule: () => leave(onSchedule),
+          rows: [
+            const SizedBox(height: 12),
+            ..._accountRows(context),
+            // The only place with the version (owner 2026-12-26,
+            // version-small-1.png): the number, very small.
+            Text(
+              AppVersionLine.short(appVersion),
+              key: const ValueKey<String>('menu-app-version'),
+              textAlign: TextAlign.center,
+              style: moveraFont(fontSize: 9, color: const Color(0xFFA9AEB8)),
+            ),
+            SizedBox(height: RiderPageFrame.end(context, 28)),
+          ],
+          children: [
+            // APPROVED-menu-page-2: 34 px under Where to.
+            const SizedBox(height: 34 / 3),
+            _walletCard(context),
+            const SizedBox(height: menuGap),
+            ..._cards(context),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Wallet with the balance under its title and the wallet picture.
+  Widget _walletCard(BuildContext context) {
+    return _WalletBalance(
+      builder: (context, balance, reload) =>
+          _walletTile(context, balance, reload),
+    );
+  }
+
+  Widget _walletTile(
+    BuildContext context,
+    Money? balance,
+    VoidCallback reload,
+  ) {
+    // rider-r5-14: the exact balance, never rounded up.
+    final amount = balance == null ? null : formatMoney(balance);
+    return MenuTap(
+      // UI-7: the balance is part of what a screen reader hears.
+      label: amount == null
+          ? context.l10n.menuWallet
+          : context.l10n.menuWalletWithAmount(amount),
+      onTap: () async {
+        await _pushPage(context, walletAndPaymentsScreen());
+        // A top-up in Wallet shows here on the way back.
+        reload();
+      },
+      child: MenuWideCard(
+        title: context.l10n.menuWallet,
+        below: amount,
+        picture: MenuPictures.walletLine(),
+      ),
+    );
+  }
+
+  /// The three tiles, Support and the cards two in a row.
+  List<Widget> _cards(BuildContext context) => [
+    MenuTiles(
+      tiles: [
+        (
+          const ValueKey('menu-ride-history'),
+          MenuIcons.history,
+          context.l10n.menuRideHistory,
+          () => _pushPage(context, rideHistoryScreen()),
+        ),
+        (
+          null,
+          MenuIcons.bell,
+          context.l10n.menuNotifications,
+          () => _pushPage(
+            context,
+            const NotificationScreen(),
+            name: AppRoutes.notifications,
+          ),
+        ),
+        (
+          null,
+          MenuIcons.pin,
+          context.l10n.menuSavedPlaces,
+          () => _pushPage(context, SavedPlaces()),
+        ),
+      ],
+    ),
+    const SizedBox(height: menuGap),
+    MenuTap(
+      label: context.l10n.menuSupport,
+      hint: context.l10n.menuStartChat,
+      onTap: () => _pushPage(context, const SupportHome()),
+      child: MenuWideCard(
+        title: context.l10n.menuSupport,
+        below: context.l10n.menuStartChat,
+        blue: true,
+        picture: MenuPictures.supportRobot(),
+      ),
+    ),
+    const SizedBox(height: menuGap),
+    MenuHalves(cards: _halves(context)),
+  ];
+
+  /// Safety and Greener rides (and, in demo builds, four more).
+  List<MenuHalf> _halves(BuildContext context) {
+    final promotion = AppScope.instance.promotion.active;
+    final promoBody = promotion == null
+        ? context.l10n.menuPromoBodyNone
+        : context.l10n.menuPromoBody(
+            '${promotion.percentOff}',
+            '${promotion.ridesTotal}',
+            '${promotion.ridesLeft}',
+          );
+    // Audit M2 / QO-3: promotions are hidden until later, and Family,
+    // Invite friends and Business are not built: demo builds only.
+    final demo = DemoFeatures.on;
+    return [
+      if (demo)
+        MenuHalf(
+          title: context.l10n.menuYourPromos,
+          body: promoBody,
+          picture: MenuPictures.sticker(RiderSticker.star),
+          isNew: promotion != null,
+          onTap: () {
+            if (promotion != null) {
+              PromotionDetailsSheet.open(context, promotion);
+            } else {
+              // Audit 2026-11-01: no offer → say so here; it opened the
+              // wallet, which is not where offers are.
+              ScaffoldMessenger.maybeOf(context)
+                ?..hideCurrentSnackBar()
+                ..showSnackBar(
+                  SnackBar(
+                    key: const ValueKey('menu-no-promos'),
+                    content: Text(context.l10n.menuNoPromosNow),
+                  ),
+                );
+            }
+          },
+        ),
+      MenuHalf(
+        title: context.l10n.menuSafetyCheckup,
+        body: context.l10n.menuSafetyCheckupBody,
+        picture: MenuPictures.safetyShield(),
+        onTap: () =>
+            _pushPage(context, const SafetyHub(), name: AppRoutes.safety),
+      ),
+      if (demo)
+        MenuHalf(
+          title: context.l10n.menuFamily,
+          body: context.l10n.menuFamilyBody,
+          picture: MenuPictures.sticker(RiderSticker.people),
+          onTap: () => _pushPage(
+            context,
+            HelpArticle(
+              title: context.l10n.menuFamily,
+              body: context.l10n.menuFamilyArticle,
+            ),
+          ),
+        ),
+      if (demo)
+        MenuHalf(
+          title: context.l10n.menuInviteFriends,
+          // FLOW-16: no reward exists yet, so the card promises none.
+          body: context.l10n.menuInviteFriendsBody,
+          picture: MenuPictures.sticker(RiderSticker.share),
+          onTap: () => _pushPage(context, const ReferAndEarn()),
+        ),
+      if (demo)
+        MenuHalf(
+          title: context.l10n.menuBusiness,
+          body: context.l10n.menuBusinessBody,
+          picture: MenuPictures.sticker(RiderSticker.business),
+          onTap: () => _pushPage(
+            context,
+            HelpArticle(
+              title: context.l10n.menuBusiness,
+              body: context.l10n.menuBusinessArticle,
+            ),
+          ),
+        ),
+      MenuHalf(
+        title: context.l10n.menuGreener,
+        body: context.l10n.menuGreenerBody,
+        picture: MenuPictures.greenerLeaf(),
+        onTap: () => _pushPage(
+          context,
+          HelpArticle(
+            title: context.l10n.menuGreener,
+            body: context.l10n.menuGreenerArticle,
+            sticker: RiderSticker.leaf,
+          ),
+        ),
+      ),
+    ];
+  }
+
+  /// Account rows: every one opens a screen that already exists.
+  List<Widget> _accountRows(BuildContext context) {
+    final profile = AppScope.instance.profile;
+    final security = AppScope.instance.accountSecurity;
+    final rows = <(String, String, String, VoidCallback)>[
+      (
+        AppAssets.solarUserRounded,
+        context.l10n.accountPersonalInfo,
+        context.l10n.accountPersonalInfoBody,
+        () => _pushPage(
+          context,
+          PersonalInfoPage(controller: profile, securityController: security),
+        ),
+      ),
+      (
+        AppAssets.solarGlobal,
+        context.l10n.language,
+        // Q48: "FR · Français"; the rider's choice wins over the zone.
+        AppScope.instance.language.language.label,
+        () => unawaited(pickAppLanguage(context, profile: profile)),
+      ),
+      if (security.built)
+        (
+          AppAssets.solarShieldCheck,
+          context.l10n.accountSecurity,
+          context.l10n.accountSecurityBody,
+          () => _pushPage(context, SecurityPage(securityController: security)),
+        ),
+      (
+        AppAssets.solarLock,
+        context.l10n.accountPrivacy,
+        context.l10n.accountPrivacyBody,
+        () => _pushPage(context, PrivacyPage(controller: profile)),
+      ),
+      (
+        AppAssets.solarDocument,
+        context.l10n.accountTerms,
+        context.l10n.accountTermsBody,
+        () => _pushPage(context, const AccountLegalPage(kind: 'terms')),
+      ),
+      (
+        AppAssets.solarInfoCircle,
+        context.l10n.accountPrivacyNotice,
+        context.l10n.accountPrivacyNoticeBody,
+        () => _pushPage(context, const AccountLegalPage(kind: 'privacy')),
+      ),
+      (
+        AppAssets.solarBuildings,
+        context.l10n.menuAboutMovera,
+        context.l10n.menuAboutBody,
+        () => _pushPage(
+          context,
+          HelpArticle(
+            title: context.l10n.menuAboutMovera,
+            body: context.l10n.menuAboutArticle,
+            subtitle: context.l10n.menuAboutBody,
+            sticker: RiderSticker.company,
+          ),
+        ),
+      ),
+      (
+        AppAssets.solarLogout2,
+        context.l10n.accountSignOut,
+        context.l10n.accountSignOutBody,
+        () => unawaited(confirmAndSignOut(context)),
+      ),
+    ];
+    return [
+      for (final (i, row) in rows.indexed) ...[
+        // Face ID / fingerprint, above Privacy: hidden without it here.
+        if (row.$1 == AppAssets.solarLock)
+          BiometricSettingRow(
+            line: (drawing, title, toggle) => RiderThinRow(
+              icon: SizedBox.square(dimension: 25, child: drawing),
+              title: title,
+              trailing: toggle,
+            ),
+          ),
+        MenuRow(
+          icon: row.$1,
+          title: row.$2,
+          heard: row.$3,
+          // "English"; the screen reader hears "EN · English".
+          value: row.$1 == AppAssets.solarGlobal
+              ? AppScope.instance.language.language.name
+              : null,
+          onTap: row.$4,
+          last: i == rows.length - 1,
+        ),
+      ],
+    ];
+  }
+}
+
+/// Rebuilds the menu when the rider's profile or promotion changes, and
+/// after any page opened from it closes (FLOW-17): the header, the wallet
+/// balance and the promotion card used to keep what they first read.
+class _MenuRefresh extends StatefulWidget {
+  const _MenuRefresh({required this.builder});
+
+  final WidgetBuilder builder;
+
+  static void refresh(BuildContext context) =>
+      context.findAncestorStateOfType<_MenuRefreshState>()?.refresh();
+
+  @override
+  State<_MenuRefresh> createState() => _MenuRefreshState();
+}
+
+class _MenuRefreshState extends State<_MenuRefresh> {
+  late final Listenable _sources = Listenable.merge([
+    AppScope.instance.profile,
+    AppScope.instance.promotion,
+  ]);
+
+  @override
+  void initState() {
+    super.initState();
+    _sources.addListener(refresh);
+  }
+
+  @override
+  void dispose() {
+    _sources.removeListener(refresh);
+    super.dispose();
+  }
+
+  void refresh() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) => Builder(builder: widget.builder);
+}
+
+/// UI-14: loads the wallet balance once per menu, not on every rebuild, and
+/// again only when asked (back from Wallet).
+class _WalletBalance extends StatefulWidget {
+  const _WalletBalance({required this.builder});
+
+  final Widget Function(
+    BuildContext context,
+    Money? balance,
+    VoidCallback reload,
+  )
+  builder;
+
+  @override
+  State<_WalletBalance> createState() => _WalletBalanceState();
+}
+
+class _WalletBalanceState extends State<_WalletBalance> {
+  late Future<Money> _balance = _load();
+
+  /// Q8: the balance of the zone the rider is in (one per currency).
+  Future<Money> _load() async {
+    final zone = await currentRiderZone();
+    final wallet = AppScope.instance.walletController.forCurrency(
+      zone.currency,
+    );
+    // P3 (v0.18.228 debtWallet.shownBalance): the shown balance, as the Wallet tab.
+    return (await wallet.loadShown()).balance;
+  }
+
+  void _reload() {
+    if (!mounted) return;
+    // UI-12: the callback must not return the Future (setState asserts).
+    final next = _load();
+    setState(() {
+      _balance = next;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<Money>(
+      future: _balance,
+      builder: (context, snapshot) =>
+          widget.builder(context, snapshot.data, _reload),
+    );
+  }
+}

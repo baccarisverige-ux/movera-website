@@ -1,0 +1,113 @@
+{
+  "searchRaiseBid": "Add money for faster pickup",
+  "@searchRaiseBid": {
+    "description": "Searching sheet v2 (owner 2026-11-30): the small closed raise row. Owner text 2026-12-03 (job-faster-pickup-text)."
+  },
+  "searchRaiseButton": "Raise",
+  "@searchRaiseButton": {
+    "description": "Black button of the open raise row."
+  },
+  "searchAddStopChip": "Stop",
+  "@searchAddStopChip": {
+    "description": "Small + chip next to the category on the address card (opens add stop)."
+  },
+  "searchPaymentLine": "Payment: {method}",
+  "@searchPaymentLine": {
+    "description": "The blue line of the ride card while searching: how the ride is paid, no price.",
+    "placeholders": {
+      "method": {
+        "type": "String"
+      }
+    }
+  },
+  "searchMoreMenu": "Ride menu",
+  "@searchMoreMenu": {
+    "description": "Accessibility label of the round ••• button."
+  },
+  "payInCarInfoTitle": "Pay in the car",
+  "@payInCarInfoTitle": {
+    "description": "Pay in the car info sheet title (Så funkar det)."
+  },
+  "payInCarInfoBody": "You pay the driver directly when the ride is over: card, phone or cash. The price you see in the app is the price you pay.",
+  "@payInCarInfoBody": {
+    "description": "Pay in the car info sheet text."
+  },
+  "payInCarNoteBody": "Pay the driver after the ride, with card, phone or cash.",
+  "@payInCarNoteBody": {
+    "description": "The Pay in the car story over the searching screen: slide 1, its text."
+  },
+  "payInAppTitle": "You're all set",
+  "@payInAppTitle": {
+    "description": "The story over a search just booked and paid in the app (card, wallets): slide 1, its title."
+  },
+  "payInAppBody": "Everything is done in the app.\nJust step out when you arrive.",
+  "@payInAppBody": {
+    "description": "The same slide, its text in two lines. No word about paying in the car."
+  },
+  "payInCarPlateTitle": "Check the plate",
+  "@payInCarPlateTitle": {
+    "description": "The same story, slide 2 about safety: its title."
+  },
+  "payInCarPlateBody": "Make sure the number plate is the same as in the app.",
+  "@payInCarPlateBody": {
+    "description": "The same story, slide 2: its text."
+  },
+  "payInCarNoteOk": "I understand",
+  "@payInCarNoteOk": {
+    "description": "The button of the same story: takes it away."
+  },
+  "payInCarInfoOk": "OK",
+  "@payInCarInfoOk": {
+    "description": "Close button of the pay in the car info sheet."
+  },
+  "waitRowFree": "Free waiting {time}",
+  "@waitRowFree": {
+    "description": "Owner 2026-11-30 arrived sheet: the waiting row while the free minutes count down (m:ss).",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "waitRowPaid": "Waiting +{time} · {price}/min",
+  "@waitRowPaid": {
+    "description": "Owner 2026-11-30 arrived sheet: the waiting row after the free minutes, counting up; price = the zone's price per minute.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      },
+      "price": {
+        "type": "String"
+      }
+    }
+  },
+  "dmHeader": "Message from your driver",
+  "@dmHeader": {
+    "description": "Owner 2026-11-30 (arrived-final-v6): header of the driver message window."
+  },
+  "dmNow": "now",
+  "@dmNow": {
+    "description": "Driver message window: the time of a new message."
+  },
+  "dmReplyOneTap": "Reply with one tap",
+  "@dmReplyOneTap": {
+    "description": "Driver message window: the label above the quick replies."
+  },
+  "arrivedTitle": "Your driver is here",
+  "@arrivedTitle": {
+    "description": "Owner 2026-11-30: title of the arrived sheet."
+  },
+  "arrivedSubtitle": "{name} is waiting at the pickup",
+  "@arrivedSubtitle": {
+    "description": "Owner 2026-11-30: subtitle of the arrived sheet.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "payCardInApp": "You pay in the app. Nothing to pay in the car.",
+  "@payCardInApp": {
+    "description": "Owner 2026-12-22: text of the payment picture card on a ride whose method changed from paying in the car to one paid in the app; its title is the method."
+  }
+}

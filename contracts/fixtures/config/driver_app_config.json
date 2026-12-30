@@ -1,0 +1,472 @@
+{
+  "version": 7,
+  "publishedAt": "2026-10-19T08:00:00Z",
+  "zoneId": "Z001",
+  "currency": "SEK",
+  "timeZone": "Europe/Stockholm",
+  "country": "SE",
+  "languages": {
+    "available": [
+      "en",
+      "fr",
+      "sv"
+    ],
+    "default": {
+      "rider": "sv",
+      "driver": "sv",
+      "admin": "sv"
+    }
+  },
+  "catalog": {
+    "categories": [
+      {
+        "id": "economy",
+        "label": "Movera",
+        "seats": 4,
+        "sort": 1,
+        "line": {
+          "sv": "Vardagsresa",
+          "fr": "Course du quotidien",
+          "en": "Everyday ride"
+        }
+      },
+      {
+        "id": "comfort",
+        "label": "Comfort",
+        "seats": 4,
+        "sort": 2,
+        "line": {
+          "sv": "Nyare bilar, mer plats",
+          "fr": "Voitures récentes, plus d’espace",
+          "en": "Newer cars, more room"
+        }
+      }
+    ]
+  },
+  "features": {
+    "scheduledRides": true,
+    "performance": true
+  },
+  "paymentMethods": [
+    "cash",
+    "card",
+    "apple_pay"
+  ],
+  "booking": {
+    "maxStops": 3,
+    "maxPickupMoveMeters": 300
+  },
+  "offers": {
+    "radarSeconds": 15,
+    "exclusiveSeconds": 15,
+    "offerCard": {
+      "netFare": true,
+      "pickupAddress": true,
+      "dropoffAreaOnly": false,
+      "stops": true,
+      "riderRating": true
+    },
+    "autoOffline": {
+      "missedExclusive": 10,
+      "noFixMinutes": 5,
+      "reopenGraceSeconds": 120,
+      "hiddenComesBackMin": 2
+    },
+    "radarOn": true,
+    "exclusiveOn": true,
+    "assignAcceptSeconds": 30,
+    "radarApp": {
+      "fullOn": true,
+      "full": 8,
+      "fullLockWhileDriving": true,
+      "popupOn": true,
+      "popup": 2,
+      "popupSplitByDriving": false,
+      "popupWhileDriving": 1
+    },
+    "exclusiveWhileDriving": {
+      "on": true,
+      "count": 1
+    }
+  },
+  "pickupPay": {
+    "perKm": {
+      "amountMinor": 250,
+      "currency": "SEK"
+    },
+    "perMin": {
+      "amountMinor": 80,
+      "currency": "SEK"
+    },
+    "freeKm": 0,
+    "freeMin": 0,
+    "ranges": [
+      {
+        "fromKm": 0,
+        "toKm": null,
+        "perKm": {
+          "amountMinor": 250,
+          "currency": "SEK"
+        },
+        "perMin": {
+          "amountMinor": 80,
+          "currency": "SEK"
+        }
+      }
+    ],
+    "maxPerRide": null,
+    "display": "total",
+    "offers": {
+      "radar": true,
+      "exclusive": true,
+      "exclusiveReservation": true,
+      "assigned": true,
+      "nextTrip": true
+    },
+    "byCategory": {
+      "economy": {
+        "enabled": true,
+        "maxPerRide": null,
+        "ranges": [
+          {
+            "fromKm": 0,
+            "toKm": null,
+            "perKm": {
+              "amountMinor": 250,
+              "currency": "SEK"
+            },
+            "perMin": {
+              "amountMinor": 80,
+              "currency": "SEK"
+            }
+          }
+        ],
+        "riderFee": {
+          "live": null,
+          "reservation": null
+        }
+      },
+      "comfort": {
+        "enabled": true,
+        "maxPerRide": null,
+        "ranges": [
+          {
+            "fromKm": 0,
+            "toKm": null,
+            "perKm": {
+              "amountMinor": 300,
+              "currency": "SEK"
+            },
+            "perMin": {
+              "amountMinor": 100,
+              "currency": "SEK"
+            }
+          }
+        ],
+        "riderFee": {
+          "live": null,
+          "reservation": null
+        }
+      }
+    }
+  },
+  "driverBonus": {
+    "defaultLimit": {
+      "amountMinor": 20000,
+      "currency": "SEK"
+    },
+    "hardMax": {
+      "amountMinor": 100000,
+      "currency": "SEK"
+    }
+  },
+  "cancelFees": {
+    "live": {
+      "economy": {
+        "freeMin": 2,
+        "type": "fixed",
+        "value": 3500,
+        "min": null,
+        "max": null
+      }
+    },
+    "reservation": {
+      "economy": {
+        "freeMin": 60,
+        "type": "fixed",
+        "value": 5000,
+        "min": null,
+        "max": null
+      }
+    },
+    "driverSharePct": 100,
+    "earlyEnd": {
+      "repriceOverKm": 2,
+      "repriceOverMin": 10,
+      "arrivedWithinMeters": 300,
+      "airportArrivedWithinMeters": 1000
+    }
+  },
+  "waiting": {
+    "freeWaitMin": 5,
+    "perMin": {
+      "amountMinor": 1226,
+      "currency": "SEK"
+    },
+    "noShowAfterMin": 5,
+    "noShowFee": {
+      "amountMinor": 6500,
+      "currency": "SEK"
+    },
+    "driverSharePct": 80,
+    "driverShareWaitPct": 100,
+    "byCategory": {
+      "economy": {
+        "freeWaitMin": 5,
+        "perMin": {
+          "amountMinor": 1226,
+          "currency": "SEK"
+        },
+        "noShowAfterMin": 5,
+        "noShowFee": {
+          "amountMinor": 6500,
+          "currency": "SEK"
+        }
+      },
+      "comfort": {
+        "freeWaitMin": 5,
+        "perMin": {
+          "amountMinor": 1226,
+          "currency": "SEK"
+        },
+        "noShowAfterMin": 5,
+        "noShowFee": {
+          "amountMinor": 6500,
+          "currency": "SEK"
+        }
+      }
+    },
+    "cancelAfterArrivedIsNoShow": true,
+    "farPickup": {
+      "on": true,
+      "km": 5,
+      "freeWaitMin": 1,
+      "perMin": null,
+      "noShowAfterMin": null,
+      "noShowFee": {
+        "amountMinor": 8500,
+        "currency": "SEK"
+      }
+    },
+    "rideTypes": {
+      "scheduled": {
+        "on": true,
+        "freeWaitMin": null,
+        "perMin": null,
+        "noShowAfterMin": null,
+        "noShowFee": null
+      },
+      "airport": {
+        "on": true,
+        "freeWaitMin": 15,
+        "perMin": null,
+        "noShowAfterMin": 20,
+        "noShowFee": null
+      },
+      "event": {
+        "on": true,
+        "freeWaitMin": 3,
+        "perMin": null,
+        "noShowAfterMin": null,
+        "noShowFee": null
+      }
+    },
+    "stopFreeWaitMin": 0
+  },
+  "destinationMode": {
+    "perDay": 2
+  },
+  "nextTrips": {
+    "on": true
+  },
+  "reservations": {
+    "on": true,
+    "lateWarn": true,
+    "offlineBackupAfterMin": 5,
+    "homePopupAfterMin": 10,
+    "exclusiveBeforeMin": 20,
+    "radarBeforeMin": 15,
+    "onDriverCancel": "byTime",
+    "hideClashing": true,
+    "towardPickup": true,
+    "towardPickupBeforeMin": 60,
+    "longTripKm": 50,
+    "driverLateCancelHours": 1,
+    "lateCancelLimit": 2,
+    "lateCancelPeriodDays": 7,
+    "pauseDays": 7,
+    "assignAcceptSeconds": 30,
+    "rideTypes": {
+      "normal": {
+        "onlineBeforeMin": 60,
+        "spareMin": 15,
+        "reminderMin": [
+          120
+        ]
+      },
+      "airport": {
+        "onlineBeforeMin": 60,
+        "spareMin": 15,
+        "reminderMin": [
+          120
+        ]
+      },
+      "longTrip": {
+        "onlineBeforeMin": 60,
+        "spareMin": 15,
+        "reminderMin": [
+          120
+        ]
+      },
+      "comfortPremium": {
+        "onlineBeforeMin": 45,
+        "spareMin": 15,
+        "reminderMin": [
+          120
+        ]
+      },
+      "event": {
+        "onlineBeforeMin": 45,
+        "spareMin": 15,
+        "reminderMin": [
+          120
+        ]
+      }
+    },
+    "lateEta": {
+      "on": true,
+      "toleranceMin": 3,
+      "checkEverySeconds": 60,
+      "reassignTo": "exclusive"
+    },
+    "minAheadMin": 15,
+    "maxAheadDays": 6,
+    "soonBeforeMin": 30,
+    "listTo": "all",
+    "listMinRating": 4.5,
+    "listGroupSize": 10,
+    "listNearKm": 5,
+    "listAreaTrips": 5,
+    "listGroupId": null,
+    "listOpenAll": true,
+    "listOpenAllAfterMin": 30,
+    "noticeOn": true,
+    "noticeMaxDrivers": 20,
+    "homePopup": true,
+    "noDriverAlertMin": 10,
+    "riderReminderMin": 60,
+    "freeChangeBeforeMin": 60,
+    "maxTripKm": null,
+    "dispatchBeforeMin": 30,
+    "listHomeKm": 5,
+    "listAtTimeKm": 5,
+    "listAtTimeMin": 30,
+    "changeAnswerMin": 15,
+    "arriveEarlyMin": 10,
+    "raiseFare": true,
+    "raiseMax": null,
+    "takeBackLateMin": 5,
+    "takeBackKeepIfDriveMin": 10,
+    "takeBackUntilMinBeforePickup": 15,
+    "noDriverStopAfterMin": 15,
+    "maxOpenPerRider": 3,
+    "preferredAreasMax": 10,
+    "noticeWithoutPreferredAreas": true
+  },
+  "cancelReasons": {
+    "driverBeforeTrip": [
+      "rider_requested_cancel",
+      "rider_not_at_pickup",
+      "unsafe_pickup",
+      "vehicle_issue_before_start",
+      "driver_emergency_before_start",
+      "other_before_start"
+    ],
+    "driverDuringTrip": [
+      "rider_requested_early_end",
+      "safety_concern_on_trip",
+      "vehicle_issue_on_trip",
+      "accident_or_road_emergency",
+      "rider_behavior",
+      "trip_or_destination_issue",
+      "other_on_trip"
+    ],
+    "driverNextTrip": [
+      "next_trip_current_running_late",
+      "next_trip_pickup_too_far",
+      "next_trip_rider_requested",
+      "next_trip_vehicle_issue",
+      "next_trip_driver_emergency",
+      "next_trip_other"
+    ],
+    "scheduled": [
+      "scheduled_cannot_make_time",
+      "scheduled_vehicle_issue",
+      "scheduled_personal_emergency",
+      "scheduled_pickup_too_far",
+      "scheduled_trip_details",
+      "scheduled_other"
+    ],
+    "noShow": [
+      "rider_no_show"
+    ]
+  },
+  "drivingLimits": {
+    "maxHoursPerDay": 12,
+    "restMinutes": 30,
+    "resetAfterOfflineHours": 6
+  },
+  "rideCheck": {
+    "on": true,
+    "stopMinutes": 15,
+    "offRouteKm": 2,
+    "endFarMeters": 5000,
+    "noAnswerSeconds": 120,
+    "repeatMinutes": 10,
+    "noAnswerAlarm": false,
+    "scanEverySeconds": 30,
+    "farCheckOn": true,
+    "stopCheckOn": true,
+    "routeCheckOn": true,
+    "longerCheckOn": false,
+    "crashCheckOn": true
+  },
+  "texts": {
+    "byLanguage": {}
+  },
+  "notices": {},
+  "appUpdate": {
+    "minimumVersion": "1.0.0",
+    "latestVersion": "1.2.0"
+  },
+  "pickupPin": {
+    "required": false,
+    "maxAttempts": 5,
+    "lockMinutes": 5
+  },
+  "routeChange": {
+    "on": true,
+    "driverCanRefuse": true,
+    "answerSeconds": 60,
+    "beforePickup": true,
+    "fixedPriceTrips": "block"
+  },
+  "headingCheck": {
+    "on": true,
+    "headingPct": 80,
+    "notHeadingMinutes": 2,
+    "reassign": false,
+    "notice": true,
+    "noticeEveryMin": 1
+  }
+}

@@ -1,0 +1,548 @@
+import 'dart:async';
+
+import 'package:movera_rider/features/auth/presentation/biometric/biometric_screens.dart';
+import 'package:movera_rider/app/theme/app_font.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:movera_rider/app/di.dart';
+import 'package:movera_rider/core/auth/signed_out_notice.dart';
+import 'package:movera_rider/core/legal/rider_legal.dart';
+import 'package:movera_rider/core/legal/terms_tick.dart';
+import 'package:movera_rider/features/auth/application/auth_controller.dart';
+import 'package:movera_rider/features/auth/application/auth_error_message.dart';
+import 'package:movera_rider/features/auth/application/phone_country_default.dart';
+import 'package:movera_rider/features/auth/domain/otp_challenge.dart';
+import 'package:movera_rider/features/auth/domain/phone_country.dart';
+import 'package:movera_rider/features/auth/presentation/add_phone.dart';
+import 'package:movera_rider/features/auth/presentation/auth_navigation.dart';
+import 'package:movera_rider/features/auth/presentation/phone_verify.dart';
+import 'package:movera_rider/features/auth/presentation/widgets/auth_controls.dart';
+import 'package:movera_rider/features/auth/presentation/widgets/auth_scaffold.dart';
+import 'package:movera_rider/features/auth/presentation/widgets/auth_scene.dart';
+import 'package:movera_rider/features/auth/presentation/widgets/auth_style.dart';
+import 'package:movera_rider/features/auth/presentation/widgets/balloon_brand_intro.dart';
+import 'package:movera_rider/features/auth/presentation/widgets/need_help.dart';
+import 'package:movera_rider/features/auth/presentation/widgets/slow_server_note.dart';
+import 'package:movera_rider/features/profile/presentation/account_widgets.dart';
+import 'package:movera_rider/shared/widgets/navigation_transition.dart';
+import 'package:movera_rider/l10n/l10n.dart';
+
+/// Step 1 for everyone: one phone field for new and returning riders, with
+/// Apple and Google underneath.
+class SignIn extends StatefulWidget {
+  const SignIn({super.key, this.controller, this.legal});
+
+  final AuthController? controller;
+
+  /// The terms this page's links open; the app's own by default.
+  final RiderLegalController? legal;
+
+  @override
+  State<SignIn> createState() => _SignInState();
+}
+
+enum _Busy { phone, apple, google }
+
+class _SignInState extends State<SignIn> with SingleTickerProviderStateMixin {
+  late final AnimationController _story = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 5200),
+  );
+  bool _storyStarted = false;
+  final _sceneKey = GlobalKey();
+  final _wordmarkKey = GlobalKey();
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_storyStarted) {
+      _storyStarted = true;
+      if (MediaQuery.of(context).disableAnimations) {
+        _story.value = 1;
+      } else {
+        _story.forward();
+      }
+    }
+  }
+
+  late final AuthController _auth;
+  final _phone = TextEditingController();
+  final _phoneFocus = FocusNode();
+
+  /// Owner decision 7: the device's region at first, then the country of
+  /// the app's saved location or zone, until the rider picks one.
+  PhoneCountry _country = initialPhoneCountry();
+  bool _countryPicked = false;
+
+  Future<void> _loadDefaultCountry() async {
+    final country = await defaultPhoneCountry();
+    if (!mounted || _countryPicked) return;
+    setState(() => _country = country);
+  }
+
+  void _pickCountry(PhoneCountry country) {
+    setState(() {
+      _countryPicked = true;
+      _country = country;
+      _phoneError = null;
+    });
+  }
+
+  /// FLOW-16 / G1-B6, owner 2026-11-02: the words "terms" and "privacy
+  /// policy" in the consent sentence are links that open those pages; a tap
+  /// anywhere else on the line ticks the box.
+  late final _termsTap = TapGestureRecognizer()
+    ..onTap = () => _openLegal('terms');
+  late final _privacyTap = TapGestureRecognizer()
+    ..onTap = () => _openLegal('privacy');
+
+  RiderLegalController get _legal => widget.legal ?? AppScope.instance.legal;
+
+  void _openLegal(String kind) {
+    Navigator.of(context).push(
+      RightToLeftTransition(AccountLegalPage(kind: kind, legal: widget.legal)),
+    );
+  }
+
+  _Busy? _busy;
+  String? _phoneError;
+
+  /// Owner decision 5: the number answered `sign_in_restricted`.
+  String? _restrictedNumber;
+  bool _waitlistBusy = false;
+  bool _waitlistSaved = false;
+
+  /// Owner round 3: the terms box must be ticked before any sign-in path.
+  bool _agreed = false;
+
+  /// The terms the rider could open when the box was ticked; null when none.
+  TermsTick? _tick;
+  bool _consentNudge = false;
+  String? _providerError;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadDefaultCountry());
+    _auth = widget.controller ?? AppScope.instance.auth;
+    _phone.addListener(_clearPhoneError);
+  }
+
+  Future<void> _joinWaitlist() async {
+    final number = _restrictedNumber;
+    if (number == null || _waitlistBusy) return;
+    final locale = Localizations.localeOf(context).languageCode;
+    setState(() => _waitlistBusy = true);
+    try {
+      await _auth.joinWaitlist(phone: number, locale: locale);
+      if (mounted) setState(() => _waitlistSaved = true);
+    } catch (error) {
+      if (mounted) {
+        setState(
+          () => _phoneError = authErrorMessage(error, AuthAction.sendCode),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _waitlistBusy = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _story.dispose();
+    _phone.dispose();
+    _phoneFocus.dispose();
+    _termsTap.dispose();
+    _privacyTap.dispose();
+    super.dispose();
+  }
+
+  void _toggleAgreed() => setState(() {
+    _agreed = !_agreed;
+    _tick = _agreed ? _legal.tickNow() : null;
+    if (_agreed) _consentNudge = false;
+  });
+
+  /// A tap on a waiting button: say why it waits.
+  void _nudgeConsent() {
+    if (!_agreed && !_consentNudge) setState(() => _consentNudge = true);
+  }
+
+  void _clearPhoneError() {
+    if (_phoneError != null || _restrictedNumber != null) {
+      setState(() {
+        _phoneError = null;
+        _restrictedNumber = null;
+        _waitlistSaved = false;
+      });
+    }
+  }
+
+  Future<void> _continue() async {
+    if (_busy != null) return;
+    final number = phoneNumberFromField(_phone.text, _country);
+    if (number == null) {
+      setState(() => _phoneError = context.l10n.invalidMobileNumber);
+      return;
+    }
+    setState(() {
+      _busy = _Busy.phone;
+      // G1-B6: a new try starts without the last try's error line.
+      _phoneError = null;
+      _providerError = null;
+      _restrictedNumber = null;
+      _waitlistSaved = false;
+    });
+    // v0.18.5 auth.signedOut: the rider is signing in again.
+    SignedOutNotice.clear();
+    unawaited(TermsTickStore.ticked(_tick));
+    try {
+      final challenge = await _auth.requestOtp(phone: number);
+      if (!mounted) return;
+      _phoneFocus.unfocus();
+      await Navigator.push(
+        context,
+        RightToLeftTransition(
+          PhoneVerification(challenge: challenge, controller: _auth),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _phoneError = authErrorMessage(error, AuthAction.sendCode);
+        if (isSignInRestricted(error)) _restrictedNumber = number;
+      });
+    } finally {
+      if (mounted) setState(() => _busy = null);
+    }
+  }
+
+  Future<void> _provider(String provider) async {
+    if (_busy != null) return;
+    final label = provider == 'apple' ? 'Apple' : 'Google';
+    setState(() {
+      _busy = provider == 'apple' ? _Busy.apple : _Busy.google;
+      _providerError = null;
+      _phoneError = null;
+    });
+    unawaited(TermsTickStore.ticked(_tick));
+    try {
+      final result = await _auth.signIn(provider: provider);
+      if (!mounted) return;
+      switch (result) {
+        case null:
+          // The rider closed Apple's or Google's sheet.
+          break;
+        case ProviderSignedIn():
+          SignedOutNotice.clear();
+          enterMoveraApp(context);
+        case ProviderPhoneRequired(:final link):
+          await Navigator.push(
+            context,
+            RightToLeftTransition(
+              AddPhoneNumber(link: link, controller: _auth),
+            ),
+          );
+      }
+    } catch (error) {
+      if (!mounted) return;
+      setState(
+        () => _providerError = authErrorMessage(
+          error,
+          AuthAction.providerSignIn,
+          provider: label,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = null);
+    }
+  }
+
+  // v0.18.189 (contract.json#biometricSignIn.apps.open): with a kept
+  // biometric token the phone's scan starts at once; else this SMS sign-in.
+  @override
+  Widget build(BuildContext context) => BiometricUnlockGate(
+    auth: _auth,
+    signIn: (quick) => _phoneSignIn(context, quick),
+  );
+
+  /// v0.18.195 (owner 2026-12-02, `biometricSignIn.apps.quickSignIn`): "Annan
+  /// metod" was tapped: today's block instead of the Face ID block.
+  bool _otherMethod = false;
+
+  Widget _phoneSignIn(BuildContext context, BiometricQuick? quick) {
+    final idle = _busy == null && _agreed;
+    return AuthScaffold(
+      step: 1,
+      headline: '',
+      headlineAccent: '',
+      hero: BalloonBrandIntro(progress: _story, wordmarkKey: _wordmarkKey),
+      city: AuthCity.first,
+      sceneKey: _sceneKey,
+      overlay: BalloonFlight(
+        progress: _story,
+        sceneKey: _sceneKey,
+        wordmarkKey: _wordmarkKey,
+      ),
+      // v0.18.195: with a kept Face ID token, only this bottom block changes.
+      card: quick != null && !_otherMethod
+          ? quick.block(() => setState(() => _otherMethod = true))
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SignedOutBanner(),
+                Text(context.l10n.enterPhone, style: AuthText.cardTitle()),
+                const SizedBox(height: 2),
+                Text(context.l10n.textFourDigitCode, style: AuthText.cardSub()),
+                const SizedBox(height: 14),
+                AuthPhoneField(
+                  controller: _phone,
+                  focusNode: _phoneFocus,
+                  country: _country,
+                  onCountryChanged: _pickCountry,
+                  hasError: _phoneError != null,
+                  onSubmitted: (_) => _continue(),
+                ),
+                if (_phoneError != null) AuthErrorText(_phoneError!),
+                if (_restrictedNumber != null) _waitlistRow(),
+                const SizedBox(height: 16),
+                // Owner round 3: the rider must tick the box before Continue,
+                // Apple or Google work (stores expect an explicit consent).
+                // Owner 2026-11-02: "terms" and "privacy policy" are links inside
+                // the sentence; screen readers reach the checkbox and both links.
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _toggleAgreed,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Semantics(
+                        key: const ValueKey('auth-consent'),
+                        checked: _agreed,
+                        label: context.l10n.consentLabel,
+                        onTap: _toggleAgreed,
+                        excludeSemantics: true,
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 160),
+                          width: 24,
+                          height: 24,
+                          decoration: BoxDecoration(
+                            color: _agreed ? AuthColors.ink : Colors.white,
+                            borderRadius: BorderRadius.circular(7),
+                            border: Border.all(
+                              color: _agreed
+                                  ? AuthColors.ink
+                                  : const Color(0xFFA9B2C0),
+                              width: 2,
+                            ),
+                          ),
+                          child: _agreed
+                              ? const Icon(
+                                  Icons.check_rounded,
+                                  size: 17,
+                                  color: Colors.white,
+                                )
+                              : null,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text.rich(
+                          key: const ValueKey('auth-consent-text'),
+                          TextSpan(
+                            text: context.l10n.consentPrefix,
+                            children: [
+                              TextSpan(
+                                text: context.l10n.consentTerms,
+                                recognizer: _termsTap,
+                                style: moveraFont(
+                                  fontWeight: FontWeight.w700,
+                                  color: AuthColors.ink,
+                                  decoration: TextDecoration.underline,
+                                ),
+                              ),
+                              TextSpan(text: context.l10n.consentAnd),
+                              TextSpan(
+                                text: context.l10n.consentPrivacy,
+                                recognizer: _privacyTap,
+                                style: moveraFont(
+                                  fontWeight: FontWeight.w700,
+                                  color: AuthColors.ink,
+                                  decoration: TextDecoration.underline,
+                                ),
+                              ),
+                            ],
+                          ),
+                          style: AuthText.small().copyWith(
+                            fontSize: 13,
+                            height: 1.4,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (_consentNudge)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        context.l10n.consentTickFirst,
+                        style: AuthText.small().copyWith(
+                          color: AuthColors.error,
+                        ),
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: 12),
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _agreed ? null : _nudgeConsent,
+                  child: AuthPrimaryButton(
+                    key: const ValueKey('auth-continue'),
+                    label: context.l10n.continueLabel,
+                    busy: _busy == _Busy.phone,
+                    onPressed: idle ? _continue : null,
+                  ),
+                ),
+                SlowServerNote(busy: _busy != null || _waitlistBusy),
+                const SizedBox(height: 14),
+                const AuthOrDivider(),
+                const SizedBox(height: 10),
+                GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onTap: _agreed ? null : _nudgeConsent,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: AuthProviderButton(
+                          label: 'Apple',
+                          leading: const Icon(
+                            Icons.apple,
+                            color: AuthColors.ink,
+                            size: 20,
+                          ),
+                          busy: _busy == _Busy.apple,
+                          onPressed: idle ? () => _provider('apple') : null,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: AuthProviderButton(
+                          label: 'Google',
+                          leading: Image.asset('assets/images/google.png'),
+                          busy: _busy == _Busy.google,
+                          onPressed: idle ? () => _provider('google') : null,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (_providerError != null) AuthErrorText(_providerError!),
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: const NeedHelpLink(),
+                ),
+                if (quick != null)
+                  quick.back(() => setState(() => _otherMethod = false)),
+              ],
+            ),
+    );
+  }
+
+  Widget _waitlistRow() {
+    if (_waitlistSaved) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Semantics(
+          liveRegion: true,
+          child: Text(
+            context.l10n.waitlistSaved,
+            key: const ValueKey('auth-waitlist-saved'),
+            style: AuthText.small().copyWith(color: AuthColors.blueText),
+          ),
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: OutlinedButton(
+          key: const ValueKey('auth-join-waitlist'),
+          onPressed: _waitlistBusy ? null : _joinWaitlist,
+          style: authGreyButtonStyle().copyWith(
+            minimumSize: const WidgetStatePropertyAll(Size(0, 40)),
+          ),
+          child: _waitlistBusy
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : Text(context.l10n.joinWaitlist),
+        ),
+      ),
+    );
+  }
+}
+
+/// v0.18.5 `auth.signedOut` (owner G1-D3 "Show a message (Recommended)"):
+/// "You were signed out – please sign in again" and the reason line, after
+/// the server ended the session. Nothing after the rider's own Sign out.
+class SignedOutBanner extends StatelessWidget {
+  const SignedOutBanner({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<SignedOut?>(
+      valueListenable: SignedOutNotice.current,
+      builder: (context, notice, _) {
+        if (notice == null) return const SizedBox.shrink();
+        final detail = notice.detail;
+        return Padding(
+          key: const ValueKey('auth-signed-out'),
+          padding: const EdgeInsets.only(bottom: 14),
+          child: Semantics(
+            liveRegion: true,
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFF4E5),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(
+                    Icons.info_outline_rounded,
+                    size: 18,
+                    color: AuthColors.ink,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          notice.text,
+                          style: AuthText.small().copyWith(
+                            color: AuthColors.ink,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        if (detail != null)
+                          Text(detail, style: AuthText.small()),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}

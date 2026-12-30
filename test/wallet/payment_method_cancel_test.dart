@@ -1,0 +1,44 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:movera_rider/features/wallet/application/wallet_controller.dart';
+import 'package:movera_rider/features/wallet/presentation/wallet.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUpAll(() {
+    GoogleFonts.config.allowRuntimeFetching = false;
+  });
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
+  // Fable plan step 16 (owner order): the demo Add card form is deleted;
+  // the Payments tab offers no Add card and saves nothing.
+  testWidgets('Payments tab: no Add card form, and nothing is saved', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(const MaterialApp(home: WalletScreen()));
+    await tester.pumpAndSettle();
+
+    // PayPal, Klarna and Swish as its own method are gone (owner request).
+    expect(find.text('PayPal'), findsNothing);
+    expect(find.text('Klarna'), findsNothing);
+    expect(find.text('Swish'), findsNothing);
+    expect(find.text('Pay in car'), findsOneWidget);
+
+    expect(find.text('Add card'), findsNothing);
+    expect(find.byType(TextField), findsNothing);
+
+    final saved = await WalletController().loadPayments();
+    expect(saved.defaultMethod, 'cash');
+    expect(saved.extraMethods, isEmpty);
+  });
+}

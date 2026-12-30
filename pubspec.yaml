@@ -1,0 +1,183 @@
+name: movera_rider
+description: "Movera Rider mobile application."
+# The following line prevents the package from being accidentally published to
+# pub.dev using `flutter pub publish`. This is preferred for private packages.
+publish_to: 'none' # Remove this line if you wish to publish to pub.dev
+
+# The following defines the version and build number for your application.
+# A version number is three numbers separated by dots, like 1.2.43
+# followed by an optional build number separated by a +.
+# Both the version and the builder number may be overridden in flutter
+# build by specifying --build-name and --build-number, respectively.
+# In Android, build-name is used as versionName while build-number used as versionCode.
+# Read more about Android versioning at https://developer.android.com/studio/publish/versioning
+# In iOS, build-name is used as CFBundleShortVersionString while build-number is used as CFBundleVersion.
+# Read more about iOS versioning at
+# https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
+# In Windows, build-name is used as the major, minor, and patch parts
+# of the product and file versions while build-number is used as the build suffix.
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.8.1
+
+# Dependencies specify other packages that your package needs in order to work.
+# To automatically upgrade your package dependencies to the latest versions
+# consider running `flutter pub upgrade --major-versions`. Alternatively,
+# dependencies can be manually updated by changing the version numbers below to
+# the latest version available on pub.dev. To see which dependencies have newer
+# versions available, run `flutter pub outdated`.
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  web: ^1.1.1
+
+  flutter_screenutil: ^5.9.3
+  google_fonts: ^8.2.1
+  flutter_svg: ^2.2.1
+  pinput: ^5.0.1
+  dotted_line: ^3.2.3
+  flutter_rating_bar: ^4.0.1
+  smooth_sheets: ^1.2.0
+  flutter_animate: ^4.5.2
+  google_maps_flutter: ^2.13.1
+  # Point 18: the map's padding alone is sent while a sheet slides.
+  google_maps_flutter_platform_interface: ^2.14.0
+  pointer_interceptor: ^0.10.1+2
+  geolocator: ^14.0.2
+  # Owner 2026-12-12 (rider dot): the phone's compass on iOS (CLHeading) and
+  # Android (rotation vector) for the orientation arc; the web keeps
+  # DeviceOrientation (lib/shared/services/device_heading_web.dart).
+  flutter_compass: 0.8.1
+  shared_preferences: ^2.5.3
+  # v0.18.193 (contract.json#diagnosticTrace): the trace hashes ids (sha-256);
+  # also the contract-copy test (sha256 of contracts/*).
+  crypto: ^3.0.6
+  http: ^1.4.0
+  # v0.18.196 (contract.json#sentry): Sentry (EU) next to the crash catcher; pinned.
+  sentry_flutter: 10.5.0
+  sign_in_with_apple: ^8.2.0
+  google_sign_in: ^7.2.0
+  # v0.18.189 (contract.json#biometricSignIn): 10.x for the iOS Face ID token (accessControlFlags biometryCurrentSet);
+  # Android keeps it in the app's own Keystore channel (BiometricVault.kt). 10.x migrates the 9.x data of the session
+  # and the ride PIN on the first read (resetOnError off, test/auth/secure_storage_upgrade_test.dart).
+  flutter_secure_storage: ^10.3.4
+  local_auth: ^2.3.0
+  intl: ^0.20.2
+  url_launcher: ^6.3.2
+  # Share my trip (contract v0.18.116 contract.json#shareTrip): "Share with…"
+  # opens the phone's own share sheet; the same version as the driver app.
+  share_plus: ^12.0.2
+  record: ^7.1.1
+  path_provider: ^2.1.6
+  firebase_core: ^4.15.0
+  firebase_messaging: ^16.7.0
+  flutter_webrtc: ^1.6.3
+  audioplayers: ^6.8.1
+  flutter_stripe: 11.5.0
+
+# Job 15 (owner 2026-12-22): stripe_ios 11.5.0 as published, with two files
+# changed so that Stripe's iPhone card form asks for no postal code (it stays
+# for US, GB and CA). tool/tests/test_stripe_ios_copy.py fails when
+# flutter_stripe moves or anything else in the copy differs: then take the
+# new stripe_ios and make the change again, or drop the copy.
+dependency_overrides:
+  stripe_ios:
+    path: packages/stripe_ios
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+  # Resilience tests drive the request timeouts with a fake clock.
+  fake_async: ^1.3.3
+  # The wipe tests stand in a store whose remove fails (a wipe that stops
+  # part-way).
+  shared_preferences_platform_interface: ^2.4.1
+
+  # The "flutter_lints" package below contains a set of recommended lints to
+  # encourage good coding practices. The lint set provided by the package is
+  # activated in the `analysis_options.yaml` file located at the root of your
+  # package. See that file for information about deactivating specific lint
+  # rules and activating additional ones.
+  flutter_lints: ^5.0.0
+
+# For information on the generic Dart part of this file, see the
+# following page: https://dart.dev/tools/pub/pubspec
+
+# The following section is specific to Flutter packages.
+flutter:
+  generate: true
+
+  # The following line ensures that the Material Icons font is
+  # included with your application, so that you can use the icons in
+  # the material Icons class.
+  uses-material-design: true
+
+  # To add assets to your application, add an assets section, like this:
+  assets:
+    - assets/flags/
+    - assets/icons/
+    - assets/applebar/
+    - assets/applebar/2.0x/
+    - assets/applebar/3.0x/
+    - assets/games/
+    - assets/images/
+    - assets/images/rides/
+    - assets/images/rides/v38/
+    - assets/images/login/
+    - assets/images/menu/
+    - assets/images/notes/
+    - assets/images/searching/
+    # The new rider look (approved 2026-12-24): stickers and pictures.
+    - assets/images/rider_look/
+    # UI-15: Poppins for offline use; see assets/google_fonts/README.md.
+    - assets/google_fonts/
+    # Chat message sound and incoming-call ring (own generated tones).
+    - assets/sounds/
+    # Payment screens D-2: official payment brand marks (README in that folder).
+    - lib/features/payments/presentation/brand_marks/files/
+
+  # An image asset can refer to one or more resolution-specific "variants", see
+  # https://flutter.dev/to/resolution-aware-images
+
+  # For details regarding adding assets from package dependencies, see
+  # https://flutter.dev/to/asset-from-package
+
+  # To add custom fonts to your application, add a fonts section here,
+  # in this "flutter" section. Each entry in this list should have a
+  # "family" key with the font family name, and a "fonts" key with a
+  # list giving the asset and other descriptors for the font. For
+  # example:
+  # Owner 2026-12-21: the whole rider app is Inter (static files, Google
+  # Fonts, SIL OFL 1.1; same files as test/fonts/inter_*.ttf).
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/inter/Inter-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/inter/Inter-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/inter/Inter-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/inter/Inter-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/inter/Inter-ExtraBold.ttf
+          weight: 800
+  # fonts:
+  #   - family: Schyler
+  #     fonts:
+  #       - asset: fonts/Schyler-Regular.ttf
+  #       - asset: fonts/Schyler-Italic.ttf
+  #         style: italic
+  #   - family: Trajan Pro
+  #     fonts:
+  #       - asset: fonts/TrajanPro.ttf
+  #       - asset: fonts/TrajanPro_Bold.ttf
+  #         weight: 700
+  #
+  # For details regarding fonts from package dependencies,
+  # see https://flutter.dev/to/font-from-package

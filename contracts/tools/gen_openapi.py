@@ -1,0 +1,1398 @@
+"""Generates contracts/openapi.yaml (v0.4.4) from contract.json + hand-written surface.
+Enums are read from contract.json so they stay byte-exact."""
+import json, sys, yaml
+from collections import OrderedDict
+
+BASE = sys.argv[1]  # .../align/contracts
+OUT = sys.argv[2]
+C = json.load(open(f"{BASE}/contract.json"))
+
+
+def ref(n): return {"$ref": f"#/components/schemas/{n}"}
+def pref(n): return {"$ref": f"#/components/parameters/{n}"}
+def rref(n): return {"$ref": f"#/components/responses/{n}"}
+def nullable(n): return {"oneOf": [ref(n), {"type": "null"}]}
+def arr(items, **kw): return {"type": "array", "items": items, **kw}
+def obj(props, required=(), desc=None, addl=None, **kw):
+    o = {"type": "object"}
+    if desc: o["description"] = desc
+    if required: o["required"] = list(required)
+    o["properties"] = props
+    if addl is not None: o["additionalProperties"] = addl
+    o.update(kw)
+    return o
+def s(desc=None, **kw):
+    o = {"type": "string", **kw}
+    if desc: o["description"] = desc
+    return o
+def i(desc=None, **kw):
+    o = {"type": "integer", **kw}
+    if desc: o["description"] = desc
+    return o
+def b(desc=None):
+    o = {"type": "boolean"}
+    if desc: o["description"] = desc
+    return o
+def n(desc=None, **kw):
+    o = {"type": "number", **kw}
+    if desc: o["description"] = desc
+    return o
+
+ID_PATTERN = C["wire"]["ids"]["pattern"]
+TS_PATTERN = r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?Z$"
+
+# ---------------------------------------------------------------- schemas
+S = OrderedDict()
+
+S["Id"] = s("Opaque server-minted id. Clients never invent a tripId.", pattern=ID_PATTERN, examples=["trp_8f2c1a"])
+S["Timestamp"] = s("RFC 3339 instant in UTC with a literal Z.", format="date-time", pattern=TS_PATTERN, examples=["2026-10-19T08:30:00Z"])
+S["DurationSeconds"] = i("Duration in whole seconds.", minimum=0)
+S["CurrencyCode"] = s("ISO 4217 alphabetic code. Minor-unit exponent comes from ISO 4217 (SEK/EUR 2, TND 3).",
+                      pattern="^[A-Z]{3}$", examples=list(C["currencies"].keys()),
+                      **{"x-exponents": {k: v["exponent"] for k, v in C["currencies"].items()}})
+S["Money"] = obj({"amountMinor": i("Amount in the currency's minor unit (öre, cent, millime). May be negative for adjustments/refunds."),
+                  "currency": ref("CurrencyCode")},
+                 ["amountMinor", "currency"], "Money on the wire. No floats, no display strings.", addl=False,
+                 examples=[{"amountMinor": 12675, "currency": "SEK"}, {"amountMinor": 12500, "currency": "TND"}])
+S["CategoryId"] = s("Category id from the admin Pricing catalog. Seed ids are listed in x-seed; aliases `movera` → `economy` and (v0.6.0) `kids` → `child_seat` are accepted on read for one release.",
+                    pattern=C["categories"]["pattern"], examples=C["categories"]["seed"],
+                    **{"x-seed": C["categories"]["seed"], "x-aliases": C["categories"]["aliases"]})
+S["PaymentMethod"] = s("Payment method kind. A saved card is `card` + `paymentMethodId`. `wallet` is the rider's balance in one currency (used first); "
+                       "v0.3 ids are accepted on read as x-aliases for one release.", enum=C["paymentMethods"],
+                       **{"x-aliases": {k: v for k, v in C["paymentMethodAliases"].items() if k != "note"}})
+S["ZonePaymentMethod"] = s(C["zonePaymentMethods"]["note"], enum=C["zonePaymentMethods"]["values"])
+S["Language"] = s(C["languages"]["note"], enum=C["languages"]["values"])
+S["CountryCode"] = s("ISO 3166-1 alpha-2 country of the zone.", pattern="^[A-Z]{2}$", examples=list(C["configDefaults"]["countries"].keys()))
+S["Place"] = obj({"address": s(maxLength=512), "lat": n(minimum=-90, maximum=90), "lng": n(minimum=-180, maximum=180)},
+                 ["lat", "lng"], "A place on a route: pickup, dropoff or stop (stops are ordered).")
+S["GeoFix"] = obj({"lat": n(minimum=-90, maximum=90), "lng": n(minimum=-180, maximum=180),
+                   "accuracy": n("Horizontal accuracy, metres.", minimum=0),
+                   "heading": n("Degrees clockwise from north.", minimum=0, exclusiveMaximum=360),
+                   "speedMps": n("Ground speed, metres per second (v0.5.0).", minimum=0),
+                   "moving": b("The driver app's stopped / driving judgement (contract.json#driverMotion, v0.5.0): true after movingSpeedMps for hysteresisSeconds. Drives the offer limits while driving."),
+                   "measuredAt": ref("Timestamp")},
+                  ["lat", "lng", "accuracy", "measuredAt"], "Device GPS fix (driver location only).")
+
+# --- enums from contract.json
+ts = C["tripStatus"]
+S["TripStatus"] = s("Single trip lifecycle. Payment and rating are NOT statuses (see PaymentStatus / RatingStatus).",
+                    enum=ts["values"], **{"x-terminal": ts["terminal"], "x-driver-assigned": ts["driverAssigned"],
+                                          "x-rider-onboard": ts["riderOnboard"]})
+S["TripKind"] = s(enum=["live", "scheduled"])
+S["PaymentStatus"] = s("Payment machine; changes after `completed` via `payment_updated`.", enum=C["paymentStatus"],
+                       **{"x-transitions": C["paymentTransitions"]})
+S["RatingStatus"] = s("Rating machine; changes after `completed` (rider also after a trip the rider ended early) via `rating_updated`. "
+                      "Who may rate after what: x-rating-allowed (contract.json#ratingAllowed).", enum=C["ratingStatus"],
+                      **{"x-transitions": C["ratingTransitions"], "x-rating-allowed": C["ratingAllowed"]["rules"]})
+S["DriverAccountStatus"] = s("Account state, owned by Admin.", enum=C["driverAccountStatus"])
+S["DriverOnlineStatus"] = s("Availability state, owned by the backend from driver commands.", enum=C["driverOnlineStatus"])
+S["OfferKind"] = s(enum=C["offerKind"])
+S["OfferStatus"] = s(enum=C["offerStatus"])
+S["Actor"] = s("Who issued a command. Always derived from the bearer token, never from the body.", enum=C["actors"])
+cr = C["cancelReasons"]
+union = []
+for g in cr.values():
+    for code in g:
+        if code not in union: union.append(code)
+S["CancelReasonCode"] = s("Union of every cancel reason code in contract.json#cancelReasons. The server validates the code against the caller's actor/group (x-groups).",
+                          enum=union, **{"x-groups": cr})
+grp_names = {"rider": "RiderCancelReasonCode", "driverBeforeTrip": "DriverBeforeTripCancelReasonCode",
+             "driverDuringTrip": "DriverDuringTripCancelReasonCode", "driverNextTrip": "DriverNextTripCancelReasonCode",
+             "scheduled": "ScheduledCancelReasonCode", "noShow": "NoShowReasonCode",
+             "admin": "AdminCancelReasonCode", "system": "SystemCancelReasonCode"}
+for g, name in grp_names.items():
+    S[name] = s(f"contract.json#cancelReasons.{g}", enum=cr[g])
+S["ErrorCode"] = s(enum=C["errors"]["codes"])
+S["RealtimeKind"] = s("Trip event kinds. After a terminal status only x-after-terminal kinds pass the client gate.",
+                      enum=C["realtime"]["kinds"], **{"x-after-terminal": C["realtime"]["afterTerminal"]})
+FL = C["fareLines"]
+S["FareLineCode"] = s("Fare line codes (contract.json#fareLines). x-rider lines make the rider's fare; x-driver-only lines (pickup_pay, driver_bonus) are "
+                      "shown to the driver and admin only and never paid by the rider. v0.4 documents named the rider's pickup line pickup_pay: x-aliases.",
+                      enum=FL["rider"] + FL["driverOnly"], **{"x-rider": FL["rider"], "x-driver-only": FL["driverOnly"],
+                                                               "x-aliases": {k: v for k, v in FL["aliases"].items() if k != "note"}})
+S["FareLine"] = obj({"code": ref("FareLineCode"), "amount": ref("Money"),
+                     "sourceTripId": {"allOf": [ref("Id")], "description": "outstanding_fee only: the earlier trip whose unpaid fee this is (v0.5.1, CONTRACT.md §3.7)."}},
+                    ["code", "amount"], "One fare line; the meaning of each code: contract.json#fareLines.meaning (v0.5.1).")
+
+# --- trip
+S["QuoteRef"] = obj({"quoteId": ref("Id"), "total": ref("Money"), "expiresAt": ref("Timestamp")}, ["quoteId", "total", "expiresAt"])
+S["Waiting"] = obj({"arrivedAt": ref("Timestamp"), "freeUntil": ref("Timestamp"), "noShowAt": ref("Timestamp"),
+                    "chargedSeconds": ref("DurationSeconds")}, ["arrivedAt", "freeUntil", "noShowAt", "chargedSeconds"])
+S["Cancellation"] = obj({"actor": ref("Actor"), "reasonCode": ref("CancelReasonCode"), "at": ref("Timestamp"),
+                         "fee": {"description": "Rider cancel / no-show fee. null = not decided yet or none.", **nullable("Money")},
+                         "note": s(maxLength=1000),
+                         "feeStatus": s("v0.5.1 (CONTRACT.md §3.7): owed = an unpaid cash fee, in Rider.outstanding and the next trip's outstanding_fee line.", enum=C["outstandingFee"]["feeStatus"])},
+                        ["actor", "reasonCode", "at", "fee"])
+S["VehicleSummary"] = obj({"vehicleId": ref("Id"), "make": s(), "model": s(), "color": s(), "plate": s(),
+                           "categoryId": ref("CategoryId")})
+S["DriverSummary"] = obj({"driverId": ref("Id"), "firstName": s(minLength=1), "rating": n(minimum=0, maximum=5),
+                          "tripCount": i(minimum=0), "photoUrl": s(format="uri"), "vehicle": ref("VehicleSummary")},
+                         ["driverId", "firstName", "vehicle"], "Driver as shown to the rider.")
+S["TripProjection"] = obj(OrderedDict([
+    ("tripId", ref("Id")),
+    ("rideId", {"allOf": [ref("Id")], "readOnly": True, "deprecated": True,
+                "description": "Legacy alias of tripId, echoed during migration. Read-only; never sent by clients."}),
+    ("status", ref("TripStatus")),
+    ("version", i("Per-trip aggregate version; send as expectedVersion.", minimum=1)),
+    ("sequence", i("Last realtime sequence included in this projection (resync cursor for `after`).", minimum=0)),
+    ("kind", ref("TripKind")),
+    ("scheduledAt", {"allOf": [ref("Timestamp")], "description": "Pickup time for kind=scheduled (UTC)."}),
+    ("createdAt", ref("Timestamp")), ("updatedAt", ref("Timestamp")),
+    ("acceptedAt", {"oneOf": [ref("Timestamp"), {"type": "null"}],
+                    "description": "When a driver accepted; null before. The live free-cancel clock (FeeRule.freeMin) counts from it."}),
+    ("riderId", ref("Id")), ("driverId", ref("Id")), ("vehicleId", ref("Id")), ("zoneId", ref("Id")),
+    ("categoryId", ref("CategoryId")),
+    ("pickup", ref("Place")), ("dropoff", ref("Place")), ("stops", arr(ref("Place"), description="Ordered intermediate stops.")),
+    ("quote", ref("QuoteRef")),
+    ("fare", {"allOf": [ref("Money")], "description": "Current authoritative fare (rider pays)."}),
+    ("fareLines", arr(ref("FareLine"))),
+    ("driverEarnings", ref("Money")), ("commission", ref("Money")),
+    ("driverBonus", {"allOf": [ref("Money")], "description": "Movera-paid extra for the driver (admin / driver view only). Never part of the rider's fare."}),
+    ("pickupPay", {"allOf": [ref("Money")], "description": "Driver pickup pay Movera pays for this trip (admin / driver view only, v0.5.0, contract.json#pickupPay). Never part of the rider's fare; the rider's fixed pickup fee is the pickup_fee fare line."}),
+    ("paymentMethod", ref("PaymentMethod")), ("paymentMethodId", ref("Id")),
+    ("paymentStatus", ref("PaymentStatus")), ("ratingStatus", ref("RatingStatus")),
+    ("driver", ref("DriverSummary")), ("driverLocation", ref("GeoFix")), ("etaSeconds", ref("DurationSeconds")),
+    ("waiting", ref("Waiting")), ("cancellation", ref("Cancellation")),
+    ("pinRequired", b("Driver must verify the rider PIN before `board`.")),
+    ("searchStep", {"allOf": [ref("SearchStep")], "description": "v0.5.1 (CONTRACT.md §3.6): the latest rider-waiting step while searching (rider view). Changing it does not change version."}),
+    ("stopVisits", arr(ref("StopVisit"), description="v0.7.1 (contract.json#stopWaits): the driver's arrived-at-stop / leaving-stop per extra stop, in stop order.")),
+    ("driverSilentAlert", {"allOf": [ref("DriverSilentAlert")], "description": "v0.7.0 (CONTRACT.md §15), admin view only: the rider is on board and the server has had no driver position for 30 min (\"car lost\"). Gone when positions come back. Changing it does not change version."}),
+]), ["tripId", "status", "version", "sequence", "kind", "createdAt", "updatedAt", "riderId", "zoneId", "categoryId",
+     "pickup", "dropoff", "stops", "fare", "paymentMethod", "ratingStatus", "pinRequired"],
+    "Authoritative trip state. Field visibility depends on the actor (e.g. driverEarnings/commission are not shown to riders). "
+    "v0.5.1: fare and fareLines follow contract.json#pricing (CONTRACT.md §3.5); commission is Movera's share of the fare (fare − driverEarnings).")
+
+S["DriverSilentAlert"] = obj({"kind": s(enum=["driver_silent"]), "silentSince": ref("Timestamp"), "lastFixAt": {"type": ["string", "null"], "format": "date-time"},
+                              "at": ref("Timestamp"), "autoFailAt": ref("Timestamp")},
+                             ["kind", "silentSince", "at", "autoFailAt"],
+                             "v0.7.0: documents the server's alert of 2026-10-26: no position for 30 min with the rider on board; the trip fails with no charge at autoFailAt (3 h). It also opens a driver_silent incident.")
+S["Offer"] = obj(OrderedDict([
+    ("offerId", ref("Id")), ("tripId", ref("Id")), ("kind", ref("OfferKind")), ("status", ref("OfferStatus")),
+    ("version", i(minimum=1)), ("expiresAt", ref("Timestamp")),
+    ("fare", {"allOf": [ref("Money")], "description": "Trip fare as the driver sees it, driverBonus included."}),
+    ("driverEarnings", {"allOf": [ref("Money")], "description": "Driver net, driverBonus included."}),
+    ("pickupPay", ref("Money")), ("fareBoost", ref("Money")),
+    ("driverBonus", {"allOf": [ref("Money")], "description": "Movera-paid extra (admin \"add money to trip\"), already in fare and driverEarnings. The rider never pays it."}),
+    ("priority", {"type": "boolean", "default": False, "description": "Show the \"Priority\" badge (red) on the offer card."}),
+    ("source", {"type": "string", "enum": ["system", "admin"], "default": "system",
+                "description": "admin = direct assign (kind=assigned, exclusive) or radar group (kind=radar, groupId)."}),
+    ("groupId", {"allOf": [ref("Id")], "description": "Admin radar group this offer belongs to (contract.json#adminDispatch.radarGroup)."}),
+    ("pickup", ref("Place")), ("dropoff", ref("Place")), ("stops", arr(ref("Place"))),
+    ("categoryId", ref("CategoryId")), ("paymentMethod", ref("PaymentMethod")),
+    ("pickupEtaSeconds", ref("DurationSeconds")), ("pickupMeters", i(minimum=0)),
+    ("tripSeconds", ref("DurationSeconds")), ("tripMeters", i(minimum=0)),
+    ("riderRating", n("v0.18.6 (G4 decision 3, contract.json#driverOffers.riderRating): the rider's average rating, 2 decimals, taken when the offer is sent. "
+                      "Missing when the rider has no rating yet (never a made-up value) or the zone's DriverAppConfig.offers.offerCard.riderRating is false.", minimum=0, maximum=5)),
+    ("riderTrips", i(minimum=0)),
+    ("scheduledAt", ref("Timestamp")),
+    ("reasonCode", {**s("Deprecated in v0.18.6 and no longer sent (owner G4-E7, contract.json#driverOffers.whyYouRemoved): the offer card shows no 'why you got this trip' line. "
+                        "Older builds read it as optional.", pattern="^[a-z][a-z0-9_-]{0,63}$"), "deprecated": True}),
+]), ["offerId", "tripId", "kind", "status", "version", "expiresAt", "fare", "driverEarnings", "pickup", "dropoff",
+     "stops", "categoryId", "paymentMethod", "pickupEtaSeconds", "pickupMeters", "tripSeconds", "tripMeters"],
+    "One driver's offer for a trip. One trip has many offers; offerId is never a tripId.")
+
+S["Quote"] = obj(OrderedDict([
+    ("quoteId", ref("Id")), ("categoryId", ref("CategoryId")), ("total", ref("Money")), ("fareLines", arr(ref("FareLine"))),
+    ("expiresAt", ref("Timestamp")), ("pickup", ref("Place")), ("dropoff", ref("Place")), ("stops", arr(ref("Place"))),
+    ("surgeMultiplier", n("The multiplier this quote was priced with; it stays with the quote (contract.json#surge).", minimum=1)),
+    ("surge", ref("QuoteSurge")), ("etaSeconds", ref("DurationSeconds")),
+    ("pickupAt", {"description": "v0.18.30 (contract.json#smallFixes.quotePickupTime, owner Q8): the pickup time of a booked ride (kind scheduled); null on a live quote.", **nullable("Timestamp")}),
+]), ["quoteId", "categoryId", "total", "fareLines", "expiresAt", "pickup", "dropoff", "stops"])
+S["RouteQuote"] = obj({"routeQuoteId": ref("Id"), "tripId": ref("Id"),
+                       "total": {"allOf": [ref("Money")], "description": "Booked fare + the rider's offer raises + distance price of "
+                                 "(new route km − booked route km, the booked route going through the booked stops) + the stop fee "
+                                 "for each stop that was not booked; never below half of (booked fare + raises). CONTRACT.md §3, v0.4.3."},
+                       "difference": {"allOf": [ref("Money")], "description": "total − current fare (may be negative). Re-quoting "
+                                      "the route the trip already has gives 0; a route change never refunds an offer raise."},
+                       "fareLines": arr(ref("FareLine")), "dropoff": ref("Place"), "stops": arr(ref("Place")),
+                       "leavesFixedPrice": b("v0.18.9 (owner rule 16): true when the trip has a fixed price and the zone's routeChange.fixedPriceTrips is switch_to_normal: on accept the trip is priced like a normal trip."),
+                       "expiresAt": ref("Timestamp")},
+                      ["routeQuoteId", "tripId", "total", "difference", "dropoff", "stops", "expiresAt"],
+                      "Price for a route change after request; apply with PATCH /trips/{tripId}. Priced from the booking "
+                      "(owner decision 5, v0.4.3): a booked stop is counted once and offer raises stay.")
+
+S["Rider"] = obj({"riderId": ref("Id"), "firstName": s(), "phone": s(pattern=r"^\+[1-9]\d{6,14}$"), "email": s(format="email"),
+                  "rating": n(minimum=0, maximum=5), "status": s(enum=["active", "suspended"]), "version": i(minimum=1),
+                  "outstanding": {"oneOf": [ref("Money"), {"type": "null"}], "description": "v0.5.1 (CONTRACT.md §3.7): unpaid cash fees the rider owes (positive); null or missing = none. On GET /rider/profile and the admin rider view."},
+                  "language": s("v0.5.1: the rider's app language (also sets the reverse-geocode language).", pattern="^[a-z]{2}(-[A-Z]{2})?$"),
+                  "consents": {"allOf": [ref("RiderConsents")], "description": "v0.5.1: the rider's message consents."}},
+                 ["riderId", "firstName", "status", "version"])
+S["DocumentStatus"] = s(enum=["missing", "in_review", "approved", "rejected", "expired"])
+S["DocumentType"] = s("Document type id, e.g. driver_license, insurance, vehicle_registration, national_id, taxi_permit.",
+                      pattern="^[a-z][a-z0-9_]{1,63}$")
+S["DocumentSummary"] = obj({"documentId": ref("Id"), "type": ref("DocumentType"), "status": ref("DocumentStatus"),
+                            "expiresAt": ref("Timestamp")}, ["documentId", "type", "status"])
+S["Document"] = obj({"documentId": ref("Id"), "ownerId": {"allOf": [ref("Id")], "description": "driverId or vehicleId"},
+                     "type": ref("DocumentType"), "status": ref("DocumentStatus"), "expiresAt": ref("Timestamp"),
+                     "fileUrl": s(format="uri", readOnly=True), "reviewNote": s(), "version": {"type": "integer", "minimum": 1}},
+                    ["documentId", "ownerId", "type", "status", "version"])
+S["Driver"] = obj({"driverId": ref("Id"), "accountStatus": ref("DriverAccountStatus"), "onlineStatus": ref("DriverOnlineStatus"),
+                   "moving": b("Mirror of the latest GeoFix.moving the driver app sent (contract.json#driverMotion, v0.5.0); decides the offer limits while driving."),
+                   "firstName": s(), "rating": n(minimum=0, maximum=5), "zoneIds": arr(ref("Id")),
+                   "categoryIds": arr(ref("CategoryId")), "vehicleId": ref("Id"), "documents": arr(ref("DocumentSummary")),
+                   "activeTripId": ref("Id"), "scheduledRides": {"allOf": [ref("DriverScheduledRides")], "description": C["driverHome"]["scheduledRidesPerDriver"]}, "version": i(minimum=1),
+                   "location": {"allOf": [ref("GeoFix")], "description": "v0.5.1, admin view only: the latest fix (CONTRACT.md §12)."},
+                   "lastFixAt": {"allOf": [ref("Timestamp")], "description": "v0.5.1, admin view only: when the latest fix was received."}},
+                  ["driverId", "accountStatus", "onlineStatus", "firstName", "zoneIds", "categoryIds", "documents", "version"])
+S["DriverScheduledRides"] = obj({"on": b("false = no new reservations for this driver; true = on, and the late-cancel pause is skipped while it lasts."),
+                                 "until": {"description": "When the admin's choice ends; null = until an admin changes it.", **nullable("Timestamp")}},
+                                ["on"], "Owner decision 2 (v0.4.2): an admin's reservations on/off for this one driver (CONTRACT.md §6.1). "
+                                "Missing = no admin choice; the zone switch and the late-cancel pause decide. Accepted reservations always stay.")
+S["VehicleStatus"] = s(enum=["pending", "approved", "rejected", "blocked"])
+S["Vehicle"] = obj({"vehicleId": ref("Id"), "make": s(), "model": s(), "year": i(minimum=1950, maximum=2100), "color": s(),
+                    "plate": s(), "seats": i(minimum=1, maximum=20), "categoryIds": arr(ref("CategoryId")),
+                    "status": ref("VehicleStatus"), "version": i(minimum=1)},
+                   ["vehicleId", "make", "model", "year", "color", "plate", "seats", "categoryIds", "status", "version"])
+# ---- v0.5.3 (CONTRACT.md §14): driver onboarding, fleets and documents
+DO = C["driverOnboarding"]
+S["DriverAccountType"] = s("v0.5.3: driver = works for a fleet; fleet = a company with cars and drivers (its owner may drive too).",
+                           enum=DO["accountTypes"])
+S["DriverCountry"] = s("v0.5.3: ISO 3166-1 alpha-2 of the countries the driver app offers (contract.json#driverOnboarding.countries); "
+                       "only an open one is accepted on POST /driver/onboarding (else 400 invalid_request, reason country_not_open).",
+                       enum=list(DO["countries"].keys()))
+S["FleetStatus"] = s("pending until an admin reviews the fleet; approved gives it a code.", enum=["pending", "approved", "rejected", "blocked"])
+S["FleetLink"] = obj({"fleetId": ref("Id"), "name": s(), "role": s(enum=["owner", "member"]), "status": ref("FleetStatus"),
+                      "linkedAt": ref("Timestamp")}, ["fleetId", "name", "role", "status", "linkedAt"],
+                     "v0.5.3: the fleet this driver belongs to (owner = the fleet account itself).")
+S["Fleet"] = obj({"fleetId": ref("Id"), "name": s(), "orgNumber": s("Organisationsnummer (SE) or SIREN / SIRET (FR)."), "address": s(),
+                  "country": ref("DriverCountry"), "cityId": s(), "ownerDriverId": ref("Id"), "ownerName": s("The owner's first and last name."),
+                  "ownerEmail": s("Owner and admin views only.", format="email"), "status": ref("FleetStatus"),
+                  "code": s("The join code (contract.json#driverOnboarding.fleetCode); only after approval, and only to the owner and admins.",
+                            pattern="^MV-[A-Z2-9]{5}$"),
+                  "driverCount": i(minimum=0), "vehicleCount": i(minimum=0), "createdAt": ref("Timestamp"), "version": i(minimum=1)},
+                 ["fleetId", "name", "orgNumber", "country", "cityId", "ownerDriverId", "ownerName", "status", "driverCount", "vehicleCount",
+                  "createdAt", "version"], "v0.5.3: a fleet (company) account's company.")
+S["FleetDriver"] = obj({"driverId": ref("Id"), "firstName": s(), "lastName": s(), "accountStatus": ref("DriverAccountStatus"),
+                        "onlineStatus": ref("DriverOnlineStatus"), "vehicleId": ref("Id"), "linkedAt": ref("Timestamp")},
+                       ["driverId", "firstName", "accountStatus", "onlineStatus", "linkedAt"])
+S["FleetInvitationStatus"] = s(enum=["pending", "accepted", "declined", "cancelled", "expired"])
+S["FleetInvitation"] = obj({"invitationId": ref("Id"), "fleetId": ref("Id"), "fleetName": s(),
+                            "direction": s("driver_request: the driver asked with the code; owner_invite: the owner invited a phone number.", enum=["driver_request", "owner_invite"]),
+                            "driverId": {"allOf": [ref("Id")], "description": "The driver concerned; missing while an owner_invite waits for a number without an account."},
+                            "driverName": s(), "phone": s("owner_invite: the invited number (owner and admin views)."),
+                            "status": ref("FleetInvitationStatus"), "createdAt": ref("Timestamp"), "expiresAt": ref("Timestamp"),
+                            "decidedAt": ref("Timestamp"), "version": i(minimum=1)},
+                           ["invitationId", "fleetId", "fleetName", "direction", "status", "createdAt", "expiresAt", "version"],
+                           "v0.5.3 (contract.json#driverOnboarding.fleetInvitations): one side asks, the other accepts.")
+S["FleetInvitationList"] = obj({"items": arr(ref("FleetInvitation"))}, ["items"])
+S["FleetInviteRequest"] = obj({"phone": s("E.164; the driver's sign-in number.", pattern=r"^\+[1-9]\d{6,14}$")}, ["phone"], "v0.5.3: the owner invites a number.")
+S["FleetView"] = obj({"fleet": ref("Fleet"), "drivers": arr(ref("FleetDriver")), "vehicles": arr(ref("Vehicle")),
+                      "invitations": arr(ref("FleetInvitation"), description="v0.5.3: the pending invitations and requests (owner and admins; a member gets none).")},
+                     ["fleet", "drivers", "vehicles"],
+                     "v0.5.3: the fleet with its drivers (owner and admins; a member gets an empty list) and its cars.")
+S["FleetDriverEarnings"] = obj({"driverId": ref("Id"), "firstName": s(), "lastName": s(), "trips": i(minimum=0), "earnings": ref("Money")},
+                               ["driverId", "firstName", "trips", "earnings"])
+S["FleetEarnings"] = obj({"from": ref("Timestamp"), "to": ref("Timestamp"), "items": arr(ref("FleetDriverEarnings")), "total": ref("Money")},
+                         ["from", "to", "items", "total"], "v0.5.3: every driver's earnings in the period, for the fleet owner.")
+PF = C["driverHome"]["performance"]
+S["DriverPerformance"] = obj(OrderedDict([
+    ("windowDays", {**i(minimum=1), "default": PF["windowDays"]}), ("from", ref("Timestamp")),
+    ("offersAnswerable", i(minimum=0)), ("offersAccepted", i(minimum=0)), ("tripsCancelled", i(minimum=0)), ("ratingCount", i(minimum=0)),
+    ("acceptancePct", {"type": ["integer", "null"], "minimum": 0, "maximum": 100, "description": f"null while offersAnswerable < {PF['minOffers']}."}),
+    ("cancellationPct", {"type": ["integer", "null"], "minimum": 0, "maximum": 100, "description": f"null while offersAccepted < {PF['minTrips']}."}),
+    ("rating", {"type": ["number", "null"], "minimum": 0, "maximum": 5, "description": f"null while ratingCount < {PF['minRatings']}."}),
+]), ["windowDays", "from", "offersAnswerable", "offersAccepted", "tripsCancelled", "ratingCount", "acceptancePct", "cancellationPct", "rating"], "v0.18.4 (G3-D2): " + PF["note"])
+S["Driver"]["properties"].update({
+    "performance": {"allOf": [ref("DriverPerformance")], "description": "v0.18.4 (G3-D2): on GET /driver/profile and GET /admin/drivers/{driverId} only."},
+    "outsideArea": b("v0.18.4 (G3-R2), driver view: the latest position is outside all of Driver.zoneIds; missing with no position. The app shows contract.json#driverHome.outsideArea.text."),
+    "areaZones": arr(ref("AreaZone"), description="v0.18.4: with outsideArea true, the driver's own zones (names for the popup)."),
+    "accountType": {"allOf": [ref("DriverAccountType")], "description": "v0.5.3; missing before POST /driver/onboarding."},
+    "lastName": s("v0.5.3"), "dateOfBirth": s("v0.5.3: YYYY-MM-DD; at least contract.json#driverOnboarding.minAge years.", format="date"),
+    "email": s("v0.5.3", format="email"), "country": {"allOf": [ref("DriverCountry")], "description": "v0.5.3"},
+    "cityId": s("v0.5.3: a cityId of the country (contract.json#driverOnboarding.countries); sets zoneIds."),
+    "language": s("v0.5.3: the driver's app language.", pattern="^[a-z]{2}(-[A-Z]{2})?$"),
+    "termsAcceptedAt": {"allOf": [ref("Timestamp")], "description": "v0.5.3: when the terms were accepted (POST /driver/onboarding)."},
+    "fleet": {"allOf": [ref("FleetLink")], "description": "v0.5.3: the fleet this driver belongs to; missing = none (a driver account waits for a fleet)."},
+    "payoutTo": s("v0.5.3: who Movera pays (contract.json#driverOnboarding.payouts): fleet for a driver linked to a fleet, self for a fleet account.",
+                  enum=["self", "fleet"]),
+    "requiredDocuments": arr(ref("DocumentType"), description="v0.5.3: the person's documents this account must have approved (contract.json#driverOnboarding.documents.required[country].driver). v0.18.332: in the driver's own answer, for a driver without a company who types a bank, bank_statement is the last entry; it is not needed for the activation (contract.json#driverBankDetails.review.statementFile)."),
+    "requiredFleetDocuments": arr(ref("DocumentType"), description="v0.5.3: fleet accounts only: the company's documents (…required[country].fleet)."),
+    "pendingFleetInvitations": i("v0.5.3: pending invitations waiting for this account's answer (a driver's incoming invites, or an owner's incoming requests), for the badge.", minimum=0),
+})
+S["Vehicle"]["properties"].update({
+    "fleetId": {"allOf": [ref("Id")], "description": "v0.5.3: the fleet that owns the car."},
+    "driverId": {"allOf": [ref("Id")], "description": "v0.5.3: the driver who has the car picked now (PATCH /driver/profile { vehicleId }); missing = free."},
+    "inUse": b("v0.5.3: that driver is online or on a trip, so another driver cannot pick the car (409 conflict, vehicle_in_use)."),
+    "documents": arr(ref("DocumentSummary"), description="v0.5.3: the car's documents."),
+    "requiredDocuments": arr(ref("DocumentType"), description="v0.5.3: contract.json#driverOnboarding.documents.required[country].vehicle."),
+})
+S["Document"]["properties"].update({
+    "fileName": s("v0.5.3: the uploaded file's name, for display."), "mediaType": s("v0.5.3: one of contract.json#driverOnboarding.documents.upload.mediaTypes."),
+    "uploadedAt": {"allOf": [ref("Timestamp")], "description": "v0.5.3"},
+    "reviewedAt": {"allOf": [ref("Timestamp")], "description": "v0.5.3: when an admin decided."},
+})
+S["Document"]["properties"]["fileUrl"]["description"] = ("v0.5.3: the path of the file endpoint (GET /driver/documents/{documentId}/file for the owner, "
+                                                          "GET /admin/documents/{documentId}/file for admins), never a public link; missing for terms and admin checks.")
+S["PaymentIntent"] = obj({"paymentId": ref("Id"), "tripId": ref("Id"), "amount": ref("Money"), "method": ref("PaymentMethod"),
+                          "paymentMethodId": ref("Id"), "purpose": s(enum=["trip", "wallet_topup", "tip"]),
+                          "status": ref("PaymentStatus"), "failureCode": s(),
+                          "clientSecret": s("PSP hand-off token for client confirmation; never logged.", writeOnly=False),
+                          "createdAt": ref("Timestamp")},
+                         ["paymentId", "amount", "method", "status"],
+                         "tripId is required for purpose=trip|tip and absent for wallet_topup.")
+S["RefundStatus"] = s(enum=["pending_approval", "done", "rejected"])
+S["Refund"] = obj({"refundId": ref("Id"), "paymentId": ref("Id"), "tripId": ref("Id"), "amount": ref("Money"),
+                   "reason": s(minLength=1), "status": ref("RefundStatus"), "approvalId": ref("Id"),
+                   "createdAt": ref("Timestamp")}, ["refundId", "paymentId", "amount", "reason", "status"])
+S["WalletEntry"] = obj({"entryId": ref("Id"), "ownerId": ref("Id"), "amount": ref("Money"),
+                        "kind": s(enum=["topup", "charge", "refund", "payout", "adjustment"]), "tripId": ref("Id"),
+                        "at": ref("Timestamp")}, ["entryId", "ownerId", "amount", "kind", "at"])
+S["Wallet"] = obj({"ownerId": ref("Id"), "balance": ref("Money"), "updatedAt": ref("Timestamp")},
+                  ["ownerId", "balance", "updatedAt"], "Server-owned balance; clients never compute it.")
+# v0.18.28 (fix job 6, owner Q4): one balance per currency (contract.json#walletCurrency).
+S["Wallet"]["properties"]["balance"] = {"allOf": [ref("Money")], "description": "v0.18.28: the balance in the asked currency (query currency), else in the currency of the rider's zone."}
+S["Wallet"]["properties"]["balances"] = arr(ref("Money"), description="v0.18.28: every non-zero balance, one per currency, sorted by currency code. Never added across currencies.")
+S["SavedPaymentMethod"] = obj({"paymentMethodId": ref("Id"), "method": ref("PaymentMethod"),
+                               "brand": s(examples=["visa", "mastercard"]), "last4": s(pattern=r"^\d{4}$"),
+                               "expMonth": i(minimum=1, maximum=12), "expYear": i(minimum=2000),
+                               "isDefault": b()}, ["paymentMethodId", "method", "isDefault"])
+S["Rating"] = obj({"tripId": ref("Id"), "from": s(enum=["rider", "driver"]),
+                   "stars": i("Whole stars (contract.json#ratings).", minimum=C["ratings"]["min"], maximum=C["ratings"]["max"]), "tags": arr(s(pattern="^[a-z][a-z0-9_]{0,63}$")),
+                   "comment": s(maxLength=2000)}, ["tripId", "from", "stars", "tags"])
+RT_TAGS = C["ratings"]["tags"]
+S["RatingTag"] = s("v0.9.0: a rating tag code (contract.json#ratings.tags): aboutDriver when the rider rates, aboutRider when the driver rates.",
+                   enum=RT_TAGS["aboutDriver"] + RT_TAGS["aboutRider"])
+S["AdminRating"] = obj(OrderedDict([
+    ("tripId", ref("Id")), ("from", s(enum=["rider", "driver"])),
+    ("stars", i(minimum=C["ratings"]["min"], maximum=C["ratings"]["max"])), ("tags", arr(ref("RatingTag"))), ("comment", s(maxLength=2000)),
+    ("at", ref("Timestamp")), ("riderId", ref("Id")), ("riderName", s()), ("driverId", ref("Id")), ("driverName", s()), ("zoneId", ref("Id")),
+    ("hidden", b("Hidden by an admin: it does not count in the average nor in the low-rating risk signal.")),
+    ("hiddenBy", ref("Id")), ("hiddenAt", ref("Timestamp")), ("hideReason", s(maxLength=500))]),
+    ["tripId", "from", "stars", "tags", "at", "hidden"], "v0.9.0: a rating as Admin › Reviews lists it (GET /admin/ratings).")
+S["RatingModerationCommand"] = obj({"reason": s(minLength=1, maxLength=500)}, ["reason"], "v0.9.0: why the rating is hidden or shown again (written in the audit).")
+S["Notification"] = obj({"notificationId": ref("Id"), "audience": s(enum=["rider", "driver"]),
+                         "kind": s(pattern="^[a-z][a-z0-9_]{0,63}$"), "title": s(), "body": s(), "at": ref("Timestamp"),
+                         "read": b(), "tripId": ref("Id"), "deepLink": s()},
+                        ["notificationId", "audience", "kind", "title", "body", "at", "read"])
+S["Message"] = obj({"messageId": ref("Id"), "tripId": ref("Id"), "from": s(enum=["rider", "driver", "support"]),
+                    "text": s(minLength=1, maxLength=2000), "at": ref("Timestamp")},
+                   ["messageId", "tripId", "from", "text", "at"],
+                   "A trip chat message. v0.13.0 (CONTRACT.md §23): kept 90 days (longer when the trip has a safety case); never carries a phone number.")
+S["TripCall"] = obj({"tripId": ref("Id"), "proxyNumber": s("v0.13.0: the masked number to dial (E.164); the provider bridges to the other side.", pattern=r"^\+[1-9][0-9]{6,14}$"),
+                     "expiresAt": ref("Timestamp")}, ["tripId", "proxyNumber", "expiresAt"],
+                    "v0.13.0: a masked call between the trip's rider and driver (contract.json#chat.call).")
+S["SavedPlace"] = obj({"placeId": ref("Id"), "label": s(minLength=1, maxLength=80), "kind": s(enum=["home", "work", "other"]),
+                       "place": ref("Place")}, ["placeId", "label", "kind", "place"])
+S["SupportTicket"] = obj({"ticketId": ref("Id"), "tripId": ref("Id"), "openedBy": ref("Actor"), "riderId": ref("Id"),
+                          "driverId": ref("Id"), "category": s(pattern="^[a-z][a-z0-9_]{0,63}$"), "subject": s(),
+                          "status": s(enum=["open", "pending", "resolved", "closed"]),
+                          "priority": s(enum=["low", "normal", "high", "urgent"]),
+                          "createdAt": ref("Timestamp"), "updatedAt": ref("Timestamp"),
+                          "zoneId": {"allOf": [ref("Id")], "description": "v0.9.0: the trip's zone, else the person's first zone; admins see tickets of their zones."},
+                          "lastMessageAt": ref("Timestamp"),
+                          "visibleToPerson": b("v0.18.9: admin views only; a case opened by support that the rider / driver sees in their own list (contract.json#onTrip.adminTrip.new.case)."),
+                          "messages": arr(ref("TicketMessage"), description="v0.9.0: only on GET /support/tickets/{ticketId} and GET /admin/tickets/{ticketId}, oldest first."),
+                          # v0.18.15 (contract.json#supportDesk.adminView): admin views only.
+                          "assignedTo": obj({"adminId": ref("Id"), "name": s()}, ["adminId"], "v0.18.15: the admin who works on the ticket (claim or assign); admin views only."),
+                          "solvedBy": ref("Id"), "solvedAt": ref("Timestamp"),
+                          "incidentId": {"allOf": [ref("Id")], "description": "v0.18.15: the support_case incident opened from this ticket (admin views only)."},
+                          "firstReplyAt": ref("Timestamp"), "firstReplyDueAt": ref("Timestamp"), "solveDueAt": ref("Timestamp"),
+                          "feedback": obj({"text": s(maxLength=2000), "at": ref("Timestamp")}, ["text", "at"], "v0.18.15: the person's optional comment after the ticket was solved (contract.json#supportDesk.feedback)."),
+                          "late": obj({"reply": b(), "solve": b()}, ["reply", "solve"], "v0.18.15: past the topic's time limits of the ticket's country (admin views only).")},
+                         ["ticketId", "openedBy", "category", "subject", "status", "createdAt", "updatedAt"])
+S["TicketMessage"] = obj({"messageId": ref("Id"), "from": s(enum=["rider", "driver", "support"]), "text": s(minLength=1, maxLength=5000),
+                          "at": ref("Timestamp"), "adminName": s("The answering admin's name (from = support). v0.18.15: on the person's own views only the first name (contract.json#supportDesk.supportName)."),
+                          "supportName": s("v0.18.15: the person's views only: the answering admin's first name; the apps show '<supportName> · Movera Support'.")},
+                         ["messageId", "from", "text", "at"], "v0.9.0: one message on a support ticket.")
+S["TicketReplyCommand"] = obj({"text": s(minLength=1, maxLength=5000), "status": s("The ticket's status after the answer (default pending: waiting for the person).",
+                                                                                  enum=C["support"]["replyStatuses"])},
+                              ["text"], "v0.9.0: Admin › Support answers a ticket.")
+SD = C["supportDesk"]
+S["TicketPersonMessage"] = obj({"text": s(minLength=1, maxLength=5000)}, ["text"], "v0.18.15: the rider or driver writes on their own ticket (contract.json#supportDesk.personReply).")
+S["TicketFeedback"] = obj({"text": s(minLength=1, maxLength=2000)}, ["text"], "v0.18.15: " + SD["feedback"])
+S["SupportTopics"] = obj({"country": s(pattern="^[A-Z]{2}$"), "topics": arr(s(enum=C["support"]["categories"]))}, ["topics"],
+                         "v0.18.15: the ticket topics that are on for the caller's country (contract.json#supportDesk.topics).")
+S["TicketAssignCommand"] = obj({"adminId": {"oneOf": [ref("Id"), {"type": "null"}]}, "reason": s(minLength=1, maxLength=500)}, ["adminId", "reason"], "v0.18.15.")
+S["TicketTopicCommand"] = obj({"category": s(enum=C["support"]["categories"])}, ["category"], "v0.18.15.")
+S["TicketWaitingCommand"] = obj({"waiting": b()}, ["waiting"], "v0.18.15.")
+S["TicketSolveCommand"] = obj({"note": s("Private; never sent to the app.", maxLength=2000)}, (), "v0.18.15.")
+S["TicketReasonCommand"] = obj({"reason": s(minLength=1, maxLength=500)}, ["reason"], "v0.18.15: reopen or open a case.")
+S["EmptyCommand"] = S.get("EmptyCommand") or obj({}, (), "No fields.")
+S["SupportTopicSetting"] = obj({"code": s(enum=C["support"]["categories"]), "on": b(), "assignTo": {"allOf": [ref("Id")], "description": "v0.18.15 (owner auto-sort by topic): the admin who gets new tickets of this topic."}, "firstReplyMin": i(minimum=1, maximum=10080), "solveHours": i(minimum=1, maximum=720)},
+                               ["code", "on", "firstReplyMin", "solveHours"])
+S["SupportReply"] = obj({"id": s(pattern="^[A-Za-z0-9_-]{1,40}$"), "lang": s(enum=["sv", "fr", "en"]), "title": s(minLength=1, maxLength=80), "text": s(minLength=1, maxLength=2000)},
+                       ["id", "lang", "title", "text"], "v0.18.15: " + SD["settings"]["replies"])
+S["SupportSettings"] = obj({"country": s(enum=SD["settings"]["countries"]), "rev": i(minimum=1, description="Read only."), "agents": arr(obj({"adminId": ref("Id"), "name": s("v0.18.16: the first name; absent until set.")}, ["adminId"]), description="Read only: " + SD["settings"]["agents"]), "expectedRev": i(minimum=1, description="PUT only: the rev read."), "replies": arr(ref("SupportReply"), maxItems=100), "topics": arr(ref("SupportTopicSetting"), minItems=1),
+                            "updatedAt": ref("Timestamp"), "updatedBy": ref("Id")},
+                           ["country", "topics"], "v0.18.15: Admin › Support › Settings per country (contract.json#supportDesk.settings).")
+AD = C["alertDesk"]
+S["AlertEvent"] = obj({"at": ref("Timestamp"), "by": ref("Id"), "byName": s(), "toName": s(), "kind": s(enum=["take", "done", "snooze", "pass", "reopen"]), "text": s(maxLength=500), "to": ref("Id")}, ["at", "by", "kind", "text"])
+S["AlertRecord"] = obj({"alertId": s(pattern="^[A-Za-z0-9_:.-]{1,200}$"), "kind": s(pattern="^[a-z][a-z0-9_]{0,63}$"), "level": s(enum=["critical", "important", "info"]),
+                        "title": s(maxLength=300), "zoneId": ref("Id"), "since": ref("Timestamp"), "status": s(enum=["taken", "done", "snoozed"]),
+                        "owner": ref("Id"), "ownerName": s(), "snoozeUntil": ref("Timestamp"), "events": arr(ref("AlertEvent"))},
+                       ["alertId", "kind", "level", "title", "since", "status", "events"], "v0.18.15 (contract.json#alertDesk.shapes).")
+S["AlertBookState"] = obj({"country": s(enum=C["supportDesk"]["settings"]["countries"]), "rev": i(minimum=1), "settings": {"type": "object"}, "rules": {"type": "array", "items": {"type": "object"}}, "records": arr(ref("AlertRecord")),
+                           "mutes": {"type": "object", "additionalProperties": obj({"until": ref("Timestamp"), "by": ref("Id")}, ["until", "by"])},
+                           "quiet": obj({"on": b(), "from": s(pattern="^[0-2][0-9]:[0-5][0-9]$"), "to": s(pattern="^[0-2][0-9]:[0-5][0-9]$")}, ["on", "from", "to"]),
+                           "people": arr(obj({"adminId": ref("Id"), "name": s("v0.18.16: the first name; absent until set.")}, ["adminId"]))},
+                          ["country", "rev", "settings", "rules", "records", "mutes", "quiet", "people"], "v0.18.15: " + AD["book"])
+_AT = {"kind": s(pattern="^[a-z][a-z0-9_]{0,63}$"), "level": s(enum=["critical", "important", "info"]), "title": s(minLength=1, maxLength=300), "zoneId": ref("Id"), "since": ref("Timestamp")}
+_REQ = ["kind", "level", "title", "since"]
+S["AlertTakeCommand"] = obj(dict(_AT), _REQ, "v0.18.15.")
+S["AlertDoneCommand"] = obj(dict(_AT, note=s(maxLength=500)), _REQ, "v0.18.15.")
+S["AlertSnoozeCommand"] = obj(dict(_AT, minutes=i(minimum=1, maximum=1440)), _REQ + ["minutes"], "v0.18.15.")
+S["AlertPassCommand"] = obj(dict(_AT, to=ref("Id")), _REQ + ["to"], "v0.18.15.")
+S["AlertMuteCommand"] = obj({"minutes": i(minimum=1, maximum=1440)}, ["minutes"], "v0.18.15.")
+S["AlertQuietCommand"] = S["AlertBookState"]["properties"]["quiet"]
+S["AlertSettingsCommand"] = obj({"country": s(enum=C["supportDesk"]["settings"]["countries"]), "expectedRev": i(minimum=1), "settings": {"type": "object"}}, ["country", "expectedRev", "settings"], "v0.18.15.")
+S["AlertRulesCommand"] = obj({"country": s(enum=C["supportDesk"]["settings"]["countries"]), "expectedRev": i(minimum=1), "rules": {"type": "array", "items": {"type": "object"}, "maxItems": 200}}, ["country", "expectedRev", "rules"], "v0.18.15.")
+S["AlertHistory"] = obj({"items": arr(ref("AlertRecord"))}, ["items"], "v0.18.15.")
+ID_ = C["incidentDesk"]
+S["IncidentSettingsDoc"] = obj({"country": s(enum=C["supportDesk"]["settings"]["countries"]), "rev": i(minimum=1), "settings": {"type": "object"}, "updatedAt": ref("Timestamp"), "updatedBy": ref("Id")}, ["country", "rev", "settings"], "v0.18.15: " + ID_["settings"])
+S["IncidentSettingsCommand"] = obj({"country": s(enum=C["supportDesk"]["settings"]["countries"]), "expectedRev": i(minimum=1), "settings": {"type": "object"}}, ["country", "expectedRev", "settings"], "v0.18.15.")
+RR = C["reviewRules"]
+_LINE = obj({"on": b(), "below": n(minimum=1, maximum=5)}, ["on", "below"])
+S["ReviewRules"] = obj({"country": s(enum=C["supportDesk"]["settings"]["countries"]), "warn": _LINE, "review": _LINE, "minReviews": i(minimum=1, maximum=1000),
+                        "warningText": obj({"sv": s(minLength=1, maxLength=500), "fr": s(minLength=1, maxLength=500), "en": s(minLength=1, maxLength=500)}, ["sv", "fr", "en"], "Owner 'Softer': the warning notice per language; {average} = the person's average."),
+                        "badWords": obj({"on": b(), "words": arr(s(minLength=1, maxLength=40), maxItems=200)}, ["on", "words"]), "updatedAt": ref("Timestamp"), "updatedBy": ref("Id")},
+                       ["country", "warn", "review", "minReviews", "badWords"], "v0.18.15: " + RR["rules"])
+S["ReviewQueueRow"] = obj({"who": s(enum=["driver", "rider"]), "personId": ref("Id"), "name": s(), "country": s(), "level": s(enum=["review"]), "average": n(), "count": i(minimum=0), "since": ref("Timestamp")},
+                          ["who", "personId", "level", "average", "count", "since"])
+S["ReviewQueue"] = obj({"items": arr(ref("ReviewQueueRow"))}, ["items"], "v0.18.15: " + RR["queue"])
+S["ReviewDoneCommand"] = obj({"note": s(minLength=1, maxLength=500)}, ["note"], "v0.18.15.")
+SF = C["safety"]
+S["IncidentPosition"] = obj({"lat": n(minimum=-90, maximum=90), "lng": n(minimum=-180, maximum=180),
+                             "accuracyM": n("Horizontal accuracy, metres.", minimum=0), "at": ref("Timestamp")},
+                            ["lat", "lng", "at"], "v0.7.0: a phone's GPS position, measured once (CONTRACT.md §15). v0.18.334 (contract.json#sosPlaceTime): at = when the phone measured this place, never when it was sent or pressed; no readable measured time = no position; accuracyM = this place's own width, left out when not known (never 0).")
+S["Incident"] = obj(OrderedDict([
+    ("incidentId", ref("Id")), ("tripId", ref("Id")),
+    ("kind", s("v0.7.0: contract.json#safety.incidentKinds (sos, driver_silent; v0.12.0 ride_check). Older rows may hold other snake_case kinds.",
+               pattern="^[a-z][a-z0-9_]{0,63}$", examples=SF["incidentKinds"])),
+    ("severity", s(enum=["low", "medium", "high", "critical"])),
+    ("status", s("open = New, investigating = Taken, resolved = Solved, dismissed = False alarm (contract.json#safety.statusLabels).",
+                 enum=SF["statuses"])),
+    ("version", i("v0.7.0: + 1 on take / resolve / dismiss; commands send it as expectedVersion.", minimum=1)),
+    ("reportedBy", ref("Actor")),
+    ("raisedBy", s("v0.7.0: who raised it; system for driver_silent.", enum=SF["raisedBy"])),
+    ("zoneId", ref("Id")), ("riderId", ref("Id")), ("driverId", ref("Id")),
+    ("position", {"allOf": [ref("IncidentPosition")], "description": "v0.7.0: the GPS the SOS phone sent (once)."}),
+    ("driverPosition", {"allOf": [ref("GeoFix")], "description": "v0.7.0: the car's latest position the server has (admin view; read live, also after the SOS)."}),
+    ("openedAt", ref("Timestamp")), ("updatedAt", ref("Timestamp")),
+    ("escalatedAt", {"allOf": [ref("Timestamp")], "description": f"v0.7.0: set when the incident was not taken within contract.json#safety.escalateAfterSeconds ({SF['escalateAfterSeconds']} s); every signed-in admin is alerted from then on."}),
+    ("takenBy", ref("Id")), ("takenAt", ref("Timestamp")),
+    ("resolvedBy", {"allOf": [ref("Id")], "description": "v0.7.0: the admin who solved it or called it a false alarm; absent when the system closed it."}),
+    ("resolvedAt", ref("Timestamp")),
+    ("resolution", s("v0.7.0: the closing note; 'position back' when the system closes a driver_silent incident.", maxLength=1000)),
+    ("alarm", b("v0.12.0: the admin panel rings the alarm for this incident while it is open, and it escalates after escalateAfterSeconds untaken. "
+                "true for sos, driver_silent and a ride_check someone answered need_help; alarm: for a ride_check case opened by no answer, the zone's noAnswerAlarm at that moment; a case that was already open keeps its own alarm. A case with need_help always rings. Without it: cases list, no sound.")),
+    ("rideCheck", {"allOf": [ref("IncidentRideCheck")], "description": "v0.12.0: only on kind ride_check."}),
+]), ["incidentId", "kind", "severity", "status", "openedAt"])
+RC = SF["rideCheck"]
+S["RideCheckTrigger"] = s("v0.12.0: what made the app open the ride check card (contract.json#safety.rideCheck.triggers).", enum=RC["triggers"])
+S["IncidentRideCheck"] = obj(OrderedDict([
+    ("checkId", s("The app's id of the check that opened or last raised the incident.", minLength=1, maxLength=64)),
+    ("trigger", ref("RideCheckTrigger")),
+    ("by", s("The side whose check it is.", enum=["rider", "driver"])),
+    ("answer", s("need_help = someone asked for help (alarm); no_answer = nobody answered within contract.json#safety.rideCheck.noAnswerSeconds.", enum=RC["incidentAnswers"])),
+    ("shownAt", {"allOf": [ref("Timestamp")], "description": "When the server learnt the card showed."}),
+    ("answeredAt", ref("Timestamp")),
+    ("lateAnswer", s("An answer that came after the no-answer incident opened; the incident stays open for the admin.", enum=RC["answers"])),
+]), ["checkId", "trigger", "by", "answer"], "v0.12.0 (CONTRACT.md §22).")
+S["RideCheckReport"] = obj(OrderedDict([
+    ("checkId", s("The app's id of this check, the same on the shown report and the answer (unique per trip and side).", pattern="^[A-Za-z0-9_-]{1,64}$")),
+    ("trigger", ref("RideCheckTrigger")),
+    ("at", {"allOf": [ref("Timestamp")], "description": "When it happened on the phone (shown, or answered)."}),
+    ("answer", s("Absent = the card just showed (starts the 2-minute no-answer clock); ok = saved on the trip only; need_help = opens the alarm incident.", enum=RC["answers"])),
+    ("position", {"allOf": [ref("IncidentPosition")], "description": "The phone's last GPS, when it has one."}),
+]), ["checkId", "trigger", "at"], "v0.12.0 (CONTRACT.md §22).")
+S["RideCheckReceipt"] = obj(OrderedDict([
+    ("checkId", s(maxLength=64)), ("tripId", ref("Id")),
+    ("answer", s("The check's stored answer; absent while it waits for one.", enum=RC["answers"])),
+    ("receivedAt", ref("Timestamp")),
+    ("incidentId", {"allOf": [ref("Id")], "description": "Set when this check is part of a ride_check incident."}),
+]), ["checkId", "tripId", "receivedAt"], "v0.12.0: the report reached Movera. The app shows only \"Sent\" after an answer.")
+S["SosRequest"] = obj({"at": {"allOf": [ref("Timestamp")], "description": "When the person pressed SOS on the phone."},
+                       "position": {"allOf": [ref("IncidentPosition")], "description": "The phone's last GPS, sent once; absent when the phone has none."}},
+                      ["at"], "v0.7.0 (CONTRACT.md §15).")
+S["SosReceipt"] = obj({"incidentId": ref("Id"), "tripId": ref("Id"), "receivedAt": ref("Timestamp")},
+                      ["incidentId", "tripId", "receivedAt"],
+                      "v0.7.0: the SOS reached Movera. The app shows only \"SOS sent\"; it gets no later update.")
+S["AdminIncidentCommand"] = obj(dict(expectedVersion=i("The incident version the admin last saw; stale → 409 version_mismatch with the incident.", minimum=1),
+                                     note=s(maxLength=1000)), ["expectedVersion"],
+                                "v0.7.0: take, resolve (Solved) or dismiss (False alarm). The note becomes the resolution.")
+S["AdminIncidentEvent"] = obj({"eventId": ref("Id"), "sequence": i(minimum=1), "kind": s(enum=SF["streamEventKinds"]),
+                               "incident": ref("Incident"), "occurredAt": ref("Timestamp"), "serverTime": ref("Timestamp")},
+                              ["eventId", "sequence", "kind", "incident", "occurredAt", "serverTime"],
+                              "v0.7.0: the admin incident feed (GET /admin/incidents/stream).")
+S["PayoutLine"] = obj({"code": s("contract.json#payouts.lines", enum=C["payouts"]["lines"]),
+                       "amount": {"allOf": [ref("Money")], "description": "Signed: cash_collected is negative (the driver already holds that money)."},
+                       "count": i("Trips behind the line, where it counts trips.", minimum=0)},
+                      ["code", "amount"], "v0.9.0: one line of a payout.")
+S["Payout"] = obj({"payoutId": ref("Id"), "driverId": ref("Id"), "amount": {"allOf": [ref("Money")], "description": "v0.9.0: the sum of the lines; may be negative (the driver owes Movera)."},
+                   "status": s(enum=["pending", "pending_approval", "paid", "failed", "held"]),
+                   "periodStart": ref("Timestamp"), "periodEnd": ref("Timestamp"), "createdAt": ref("Timestamp"),
+                   "paidAt": ref("Timestamp"),
+                   "source": s("v0.9.0: weekly (the nightly job) or manual (Create payout in the admin).", enum=C["payouts"]["sources"]),
+                   "tripCount": i("v0.9.0", minimum=0),
+                   "driverName": s("v0.9.0, admin only"),
+                   "zoneId": {"allOf": [ref("Id")], "description": "v0.9.0, admin only: the driver's first zone."},
+                   "lines": arr(ref("PayoutLine"), description="v0.9.0, admin only (GET /admin/payouts): the lines behind the amount. The driver app shows only the total."),
+                   "paidBy": {"allOf": [ref("Id")], "description": "v0.9.0, admin only: who marked it paid."},
+                   "note": s(maxLength=1000)}, ["payoutId", "driverId", "amount", "status", "createdAt"])
+S["PayoutCreateCommand"] = obj({"driverId": ref("Id"), "from": ref("Timestamp"), "to": ref("Timestamp"), "note": s(maxLength=1000)},
+                               ["driverId", "from", "to"], "v0.9.0: Create payout by hand for a driver and a date range; trips already in a payout are left out (409 nothing_to_pay when none is left).")
+S["PayoutPaidCommand"] = obj({"note": s(maxLength=1000)}, (), "v0.9.0: Mark as paid.")
+RK = C["risk"]
+S["RiskSignal"] = obj({"value": n("Percent for cancels, a count for failed_payments, stars for low_rating."), "count": i(minimum=0, description="Events counted (cancels, failed payments, rated rides)."),
+                       "total": i(minimum=0, description="cancels: trips in the window.")}, ["value", "count"])
+S["RiskPerson"] = obj({"who": s(enum=["driver", "rider"]), "id": ref("Id"), "name": s(), "zoneId": ref("Id"),
+                       "signals": obj({k: ref("RiskSignal") for k in RK["signals"]}, (), "Only the signals the server counts (contract.json#risk.signals); a missing one has no data yet.")},
+                      ["who", "id", "name", "signals"], "v0.9.0: one rider or driver with the server's risk signals.")
+S["RiskPage"] = {"allOf": [ref("Page"), {"type": "object", "properties": {"items": arr(ref("RiskPerson"))}}], "description": "Page<RiskPerson>"}
+KF = C["kpis"]["fields"]
+S["KpiDay"] = obj(OrderedDict([("date", s("The zone-local day, YYYY-MM-DD.", pattern="^\\d{4}-\\d{2}-\\d{2}$")), ("zoneId", ref("Id")),
+                               ("source", s("live: counted now (today); summary: the nightly summary.", enum=["live", "summary"])),
+                               ("currency", ref("CurrencyCode"))] + [(k, i(minimum=0) if k in ("completedTrips", "cancelledTrips", "noShows", "newRiders", "newDrivers") else i(C["kpis"]["money"].get(k, "Minor units of currency."))) for k in KF]),
+                  ["date", "zoneId", "source", "currency"] + KF, "v0.9.0: one zone's numbers for one day (contract.json#kpis).")
+S["KpiReport"] = obj({"days": arr(ref("KpiDay")), "generatedAt": ref("Timestamp")}, ["days", "generatedAt"], "v0.9.0: GET /admin/kpis.")
+S["EarningsPeriod"] = obj({"periodStart": ref("Timestamp"), "periodEnd": ref("Timestamp"), "tripCount": i(minimum=0),
+                           "gross": ref("Money"), "commission": ref("Money"), "pickupPay": ref("Money"),
+                           "tips": ref("Money"), "adjustments": ref("Money"), "cashCollected": ref("Money"),
+                           "fees": {"allOf": [ref("Money")], "description": "v0.5.1: the driver's shares of cancel and no-show fees credited in the period, also those the rider still owes (CONTRACT.md §3.7)."},
+                           "net": ref("Money")},
+                          ["periodStart", "periodEnd", "tripCount", "gross", "commission", "tips", "adjustments", "net"])
+S["EarningsReport"] = obj({"driverId": ref("Id"), "period": s(enum=["day", "week", "month"]), "timeZone": s(),
+                           "periods": arr(ref("EarningsPeriod"))}, ["driverId", "period", "periods"])
+S["AreaZone"] = obj({"zoneId": ref("Id"), "name": s()}, ["zoneId", "name"], "v0.18.4: one of the driver's own zones.")
+S["DriverLocationAck"] = obj({"accepted": i(minimum=0), "serverTime": ref("Timestamp"),
+                              "outsideArea": b("v0.18.4 (G3-R2): the driver's latest position is outside all his zones (no trips there). " + C["driverHome"]["outsideArea"]["note"]),
+                              "areaZones": arr(ref("AreaZone"), description="v0.18.4: with outsideArea true, the driver's own zones.")}, ["accepted", "serverTime"])
+S["PinCode"] = obj({"tripId": ref("Id"), "pin": s(pattern=r"^\d{4}$"), "expiresAt": ref("Timestamp")},
+                   ["tripId", "pin", "expiresAt"], "Per-trip PIN shown to the rider when pinRequired.")
+S["PinVerification"] = obj({"verifiedPinToken": s("Short-lived proof passed to `board`; the raw PIN is never stored or logged.", minLength=16),
+                            "expiresAt": ref("Timestamp")}, ["verifiedPinToken", "expiresAt"])
+
+# --- admin
+S["AdminRole"] = s(enum=["viewer", "support", "dispatcher", "compliance", "finance", "safety", "content", "config", "fleet", "ops", "super"])
+S["PendingApproval"] = obj({"status": s(const="pending_approval"), "approvalId": ref("Id"),
+                            "action": s(examples=["trip.refund", "config.publish"]), "targetId": ref("Id"),
+                            "requestedAt": ref("Timestamp")}, ["status", "approvalId", "action", "targetId", "requestedAt"],
+                           "An approval filed before v0.7.2. Since v0.7.2 (owner 2026-10-28, one admin is enough everywhere) no operation answers 202; GET /admin/approvals lists the old ones.")
+S["Approval"] = obj({"approvalId": ref("Id"), "action": s(), "targetType": s(enum=["trip", "payment", "refund", "payout", "config", "driver", "rider"]),
+                     "targetId": ref("Id"), "amount": ref("Money"), "reason": s(),
+                     "status": s(enum=["pending_approval", "approved", "rejected", "expired"]),
+                     "requestedBy": ref("Id"), "requestedAt": ref("Timestamp"), "decidedBy": ref("Id"),
+                     "decidedAt": ref("Timestamp"), "decisionNote": s()},
+                    ["approvalId", "action", "targetType", "targetId", "status", "requestedBy", "requestedAt"])
+S["AuditEntry"] = obj({"auditId": ref("Id"), "at": ref("Timestamp"), "actor": ref("Actor"), "actorId": ref("Id"),
+                       "actorRole": ref("AdminRole"), "action": s(), "targetType": s(), "targetId": ref("Id"),
+                       "reason": s(), "result": s(enum=["committed", "rejected", "denied", "conflict", "pending_approval"]),
+                       "before": {"description": "Server-written snapshot before the change."},
+                       "after": {"description": "Server-written snapshot after the change."},
+                       "requestId": s(), "idempotencyKey": s()},
+                      ["auditId", "at", "actor", "actorId", "action", "targetType", "targetId", "result", "requestId"])
+S["ConfigDocName"] = s("app documents are served to the apps; pricing and dispatch (v0.5.1) are server-only (x-server-only, contract.json#configDocs).",
+                        enum=C["configDocs"]["app"] + C["configDocs"]["serverOnly"] + C["configDocs"]["rules"], **{"x-server-only": C["configDocs"]["serverOnly"] + C["configDocs"]["rules"]})
+CONFIG_DOC_ONE_OF = [ref("RiderAppConfig"), ref("DriverAppConfig"), ref("PricingDocument"), ref("DispatchDocument"), ref("CountryRules"), ref("OnboardingSettings")]
+S["ConfigDraft"] = obj({"doc": ref("ConfigDocName"), "zoneId": ref("Id"), "country": ref("CountryCode"),
+                        "usesStandard": b("v0.8.0: the zone has no own published document of this kind and uses its country's standard (configDocs.standard); the draft starts from the standard."),
+                        "version": i("Draft version (expectedVersion for PUT/publish).", minimum=1),
+                        "liveVersion": i("Version of the published document the apps read.", minimum=0),
+                        "document": {"oneOf": CONFIG_DOC_ONE_OF},
+                        "updatedAt": ref("Timestamp"), "updatedBy": ref("Id")},
+                       ["doc", "version", "liveVersion", "document", "updatedAt"], "v0.8.0: zoneId for a zone's document, country for a country's standard or country_rules (" + C["configDocs"]["scope"] + ")")
+S["ConfigPublication"] = obj({"doc": ref("ConfigDocName"), "zoneId": ref("Id"), "country": ref("CountryCode"), "version": i("Stamped by the server (contract.json#configVersion).", minimum=1),
+                              "publishedAt": ref("Timestamp")}, ["doc", "version", "publishedAt"])
+S["CountryRules"] = obj(OrderedDict([
+    ("version", i("Stamped by the server.", minimum=1)), ("publishedAt", ref("Timestamp")),
+    ("country", ref("CountryCode")), ("currency", ref("CurrencyCode")),
+    ("tips", arr(ref("AmountOption"))), ("raiseSteps", arr(ref("AmountOption"))), ("driverBonus", ref("DriverBonusLimits")),
+]), ["version", "publishedAt", "country", "currency", "tips", "raiseSteps", "driverBonus"],
+    "v0.8.1, server-only, per zone or per country (its standard): " + C["configDocs"]["countryRules"], **{"x-server-only": True})
+
+# --- config documents (unknown keys ignored => additionalProperties allowed)
+S["FeeRule"] = {
+    "type": "object", "required": ["freeMin", "type", "value", "min", "max"],
+    "description": "Cancel fee rule. live: freeMin = minutes after accept; reservation: freeMin = minutes before pickup. "
+                   "fixed: value is minor units; percent: value is 0–100 of the fare, rounded half-up to a whole minor unit, then clamped to min/max.",
+    "properties": {"freeMin": i(minimum=0), "type": s(enum=["fixed", "percent"]), "value": n(minimum=0),
+                   "min": nullable("Money"), "max": nullable("Money")},
+    "allOf": [
+        {"if": {"properties": {"type": {"const": "percent"}}, "required": ["type"]}, "then": {"properties": {"value": {"maximum": 100}}}},
+        {"if": {"properties": {"type": {"const": "fixed"}}, "required": ["type"]}, "then": {"properties": {"value": {"type": "integer"}}}},
+    ]}
+S["CancelFeeTable"] = {"type": "object", "description": "FeeRule per categoryId.", "propertyNames": ref("CategoryId"),
+                       "additionalProperties": ref("FeeRule")}
+S["CancelFees"] = obj({"live": ref("CancelFeeTable"), "reservation": ref("CancelFeeTable"),
+                      "driverSharePct": {**n(minimum=0, maximum=100), "default": C["cancelFees"]["driverSharePctDefault"], "description": "DriverAppConfig only. " + C["cancelFees"]["note"]}})
+S["LocalizedLine"] = obj({"sv": s(maxLength=80), "fr": s(maxLength=80), "en": s(maxLength=80)}, desc="v0.7.1: a short text in each app language.")
+S["CategoryCatalog"] = obj({"categories": arr(obj({"id": ref("CategoryId"), "label": s(), "seats": i(minimum=1), "sort": i(),
+                                                   "line": {"allOf": [ref("LocalizedLine")], "description": "v0.7.1: the sub-line under the name (admin Manage categories), e.g. Movera XL — up to 6 people; the rider app shows it."}},
+                                                  ["id", "label", "seats", "sort"]))}, ["categories"])
+S["AppUpdate"] = obj({"minimumVersion": s(pattern=r"^\d+\.\d+\.\d+$"), "latestVersion": s(pattern=r"^\d+\.\d+\.\d+$"),
+                      "storeUrl": s(format="uri")}, desc="Below minimumVersion = forced update; below latestVersion = soft update.")
+S["RideCheck"] = obj({"stopMinutes": n(minimum=0), "offRouteKm": n(minimum=0)}, desc="Ride check thresholds (Safety).")
+S["CategoryWaiting"] = obj({"freeWaitMin": n(minimum=0), "perMin": {"allOf": [ref("Money")], "description": "Waiting fee per minute after the free wait."},
+                            "noShowAfterMin": n("Equals freeWaitMin (owner Q41): the no-show button appears when the free wait ends.", minimum=0),
+                            "noShowFee": ref("Money")},
+                           desc="Waiting terms of one category. Default free wait 5 min, xl 3 min (contract.json#configDefaults).")
+S["RiderWaiting"] = obj({"freeWaitMin": n(minimum=0), "perMin": ref("Money"), "noShowAfterMin": n(minimum=0),
+                         "noShowFee": ref("Money"),
+                         "byCategory": {"type": "object", "description": "CategoryWaiting per categoryId.", "propertyNames": ref("CategoryId"),
+                                        "additionalProperties": ref("CategoryWaiting")}},
+                        desc="Top-level terms are the headline category's (economy, else the first).")
+S["DriverWaiting"] = {"allOf": [ref("RiderWaiting"), obj({"driverSharePct": n("Driver's share of the no-show fee, per country (default 80).", minimum=0, maximum=100),
+                                                          "driverShareWaitPct": n("Driver's share of the waiting fee (100).", minimum=0, maximum=100)})]}
+S["AmountOption"] = obj({"amount": ref("Money"), "enabled": b("Disabled options are not shown.")}, ["amount", "enabled"],
+                        "One admin-editable amount (tip or raise-offer step) in the zone's currency.")
+S["Languages"] = obj({"available": arr(ref("Language"), uniqueItems=True, minItems=1),
+                      "default": obj({"rider": ref("Language"), "driver": ref("Language"), "admin": ref("Language")}, ["rider", "driver", "admin"])},
+                     ["available", "default"], "App languages and the country's default per app (owner Q48/Q49).")
+S["DriverBonusLimits"] = obj({"defaultLimit": {"allOf": [ref("Money")], "description": "Above this the admin is told to adjust the limit in Pricing."},
+                              "hardMax": {"allOf": [ref("Money")], "description": "The limit can never be set above this."}},
+                             ["defaultLimit", "hardMax"], "Movera-paid driver bonus (\"add money to trip\") limits per country.")
+RD = C["configDefaults"]["reservations"]
+def dflt(o, v): return {**o, "default": v}
+S["ReservationRideType"] = obj({
+    "onlineBeforeMin": i("Be online this many minutes before pickup.", minimum=5, maximum=240),
+    "spareMin": i("Spare minutes in the smart gap and in Leave now.", minimum=0, maximum=60),
+    "reminderMin": arr(i(minimum=1, maximum=1440), description="Reminder times, minutes before pickup, largest first.", maxItems=4)},
+    desc="Times for one kind of scheduled ride.")
+S["LateEta"] = obj({
+    "on": dflt(b("Watch an online driver's ETA from Leave now until arrival at the pickup."), RD["lateEta"]["on"]),
+    "toleranceMin": dflt(i("Reassign when now + ETA > pickup time + toleranceMin.", minimum=0, maximum=30), RD["lateEta"]["toleranceMin"]),
+    "checkEverySeconds": dflt(i("How often the ETA is checked.", minimum=15, maximum=600), RD["lateEta"]["checkEverySeconds"]),
+    "reassignTo": dflt(s("exclusive = Exclusive offer to the nearest available driver; radar = Radar trips; dispatch = back to admin dispatch.",
+                         enum=["exclusive", "radar", "dispatch"]), RD["lateEta"]["reassignTo"])},
+    desc="Running late: an online driver who would arrive more than toleranceMin late loses the ride early. Otherwise an online driver keeps it.")
+S["DriverReservations"] = obj(OrderedDict([
+    ("on", dflt(b("Reservations for every driver in this zone (same value as features.scheduledRides). Off: no new reservations; accepted ones still run."), RD["on"])),
+    ("lateWarn", dflt(b("Island warning \"Head to your 07:40 pickup\" when Leave now cannot start the trip (driver offline, or busy with another screen). Leave now itself always opens the trip; there is no switch for it (v0.4.2)."), RD["lateWarn"])),
+    ("offlineBackupAfterMin", dflt(i("Only an OFFLINE driver loses the ride, this many minutes after Leave now; an online driver keeps it.", minimum=1, maximum=60), RD["offlineBackupAfterMin"])),
+    ("homePopupAfterMin", dflt(i("Untaken: the Home popup this many minutes after booking.", minimum=1, maximum=1440), RD["homePopupAfterMin"])),
+    ("exclusiveBeforeMin", dflt(i("Untaken: Exclusive from this many minutes before pickup.", minimum=1, maximum=180), RD["exclusiveBeforeMin"])),
+    ("radarBeforeMin", dflt(i("Untaken: Radar trips from this many minutes before pickup.", minimum=1, maximum=180), RD["radarBeforeMin"])),
+    ("onDriverCancel", dflt(s("Where a ride goes after a driver cancels.", enum=["byTime", "list", "home", "exclusive"]), RD["onDriverCancel"])),
+    ("hideClashing", dflt(b("Rides that do not fit the smart gap leave the driver's Scheduled rides list once they take one."), RD["hideClashing"])),
+    ("towardPickup", dflt(b("Before the ride, offers head toward the scheduled pickup."), RD["towardPickup"])),
+    ("towardPickupBeforeMin", dflt(i(minimum=15, maximum=240), RD["towardPickupBeforeMin"])),
+    ("longTripKm", dflt(n("A ride longer than this is a longTrip.", minimum=10, maximum=500), RD["longTripKm"])),
+    ("driverLateCancelHours", dflt(n("A driver cancel with less than this many hours to pickup is a late cancel.", minimum=0.5, maximum=72), RD["driverLateCancelHours"])),
+    ("lateCancelLimit", dflt(i("Late cancels within lateCancelPeriodDays before a pause.", minimum=1, maximum=20), RD["lateCancelLimit"])),
+    ("lateCancelPeriodDays", dflt(i(minimum=1, maximum=90), RD["lateCancelPeriodDays"])),
+    ("pauseDays", dflt(i("No scheduled rides for this many days after the limit.", minimum=1, maximum=365), RD["pauseDays"])),
+    ("assignAcceptSeconds", dflt(i("Time to accept a ride assigned by Movera.", minimum=10, maximum=600), RD["assignAcceptSeconds"])),
+    ("rideTypes", obj({k: ref("ReservationRideType") for k in ["normal", "airport", "longTrip", "comfortPremium", "event"]},
+                      desc="Per kind of ride. Admin ids long and premium are longTrip and comfortPremium.")),
+    ("lateEta", ref("LateEta")),
+]), desc="Scheduled-ride rules for the driver app (CONTRACT.md §6). Every field is optional; a missing or invalid one keeps the default "
+         "(contract.json#configDefaults.reservations).")
+CONFIG_HEAD = OrderedDict([("version", i("Stamped by the server (contract.json#configVersion); only increases; apps keep the last good document.", minimum=1)),
+                           ("publishedAt", ref("Timestamp")), ("zoneId", ref("Id")), ("currency", ref("CurrencyCode")),
+                           ("timeZone", s("IANA zone of the zone, for wall-clock rules and booking times.", pattern=r"^[A-Za-z_]+(/[A-Za-z0-9_+\-]+)*$",
+                                          examples=["Europe/Stockholm", "Europe/Paris", "Africa/Tunis"])),
+                           ("country", ref("CountryCode")), ("languages", ref("Languages")), ("usesStandard", b("v0.8.0: set by the server when it serves or uses the country standard for this zone (contract.json#configDocs.standard)."))])
+ZONE_PM = ("paymentMethods", arr(ref("ZonePaymentMethod"), uniqueItems=True, description="Methods offered in the zone; the wallet is separate."))
+
+# --- v0.5.0: pickup pay, offer limits while driving, surge schedule, auth, push devices
+PP = C["pickupPay"]
+S["PickupRange"] = obj({"fromKm": n(minimum=0), "toKm": {"type": ["number", "null"], "description": "null = and above (last range only)."},
+                        "perKm": ref("Money"), "perMin": ref("Money")}, ["fromKm", "toKm", "perKm", "perMin"],
+                       "One pickup-distance range (contract.json#pickupPay.ranges): the first starts at 0, each next one where the one before ends.")
+S["RiderPickupFee"] = obj({"live": nullable("Money"), "reservation": nullable("Money")}, ["live", "reservation"],
+                          "The rider's fixed pickup fee for one category: live rides (Radar and Exclusive) and reservations; null = off. Goes into the quote as the pickup_fee line; Movera keeps it.")
+S["PickupPayRate"] = obj({"enabled": b("Driver pickup pay on or off for the category."),
+                          "maxPerRide": {"oneOf": [ref("Money"), {"type": "null"}], "description": "The driver never gets more than this for one pickup; null = no maximum."},
+                          "ranges": arr(ref("PickupRange"), minItems=1), "riderFee": ref("RiderPickupFee")},
+                         ["enabled", "maxPerRide", "ranges", "riderFee"],
+                         "One category's pickup pay (Admin Pricing › Pickup pay). " + PP["ranges"]["note"] + " Rounding: " + PP["ranges"]["rounding"] + ". Cases: fixtures/pickup_pay.json.")
+S["PickupPayOffers"] = obj({k: b() for k in PP["offerKinds"]}, PP["offerKinds"], PP["offerKindNote"])
+S["DriverPickupPay"] = obj(OrderedDict([
+    ("offers", ref("PickupPayOffers")), ("display", s(enum=PP["display"])),
+    ("byCategory", {"type": "object", "description": "PickupPayRate per categoryId; a category not listed has no pickup pay.", "propertyNames": ref("CategoryId"),
+                    "additionalProperties": ref("PickupPayRate")}),
+    ("perKm", {"allOf": [ref("Money")], "deprecated": True, "description": "v0.4 shape of the headline category (first paid range); removed in v0.6."}),
+    ("perMin", {"allOf": [ref("Money")], "deprecated": True}), ("freeKm", {**n(minimum=0), "deprecated": True}), ("freeMin", {**n(minimum=0), "deprecated": True}),
+    ("ranges", {**arr(ref("PickupRange")), "deprecated": True, "description": "v0.4 shape: the headline category's ranges; use byCategory."}),
+    ("maxPerRide", {"oneOf": [ref("Money"), {"type": "null"}], "deprecated": True}),
+]), ["offers", "display", "byCategory"], "DriverAppConfig.pickupPay (v0.5.0, CONTRACT.md §3.2). " + PP["note"])
+S["RiderPickupFees"] = obj({"byCategory": {"type": "object", "description": "RiderPickupFee per categoryId.", "propertyNames": ref("CategoryId"),
+                                           "additionalProperties": ref("RiderPickupFee")}}, ["byCategory"],
+                           "RiderAppConfig.pickupFee (v0.5.0): the fixed pickup fees the quote's pickup_fee line carries, so the app can name them; the server prices.")
+OD = C["configDefaults"]["offers"]
+S["RadarAppLimits"] = obj({"fullOn": b("The full-screen Radar list is available."), "full": i("Most offers in the full-screen list.", minimum=1),
+                           "fullLockWhileDriving": b("The list cannot be opened while the car is moving; it opens again once stopped."),
+                           "popupOn": b("Offer cards over the map are shown."), "popup": i("Most cards at once while stopped.", minimum=1),
+                           "popupSplitByDriving": b("The cards have their own limit while driving (popupWhileDriving); false = popup all the time."),
+                           "popupWhileDriving": i("Most cards at once while moving, 1 to popup.", minimum=1)},
+                          desc="Radar offers one driver sees at once (Admin Dispatch › Modes; contract.json#driverMotion, v0.5.0). Defaults: " + json.dumps(OD["radarApp"]) + ". No Radar offers while driving a rider.")
+S["ExclusiveWhileDriving"] = obj({"on": b(), "count": i(minimum=1, maximum=5)},
+                                 desc="While driving a rider the driver gets Exclusive offers only, at most count at a time, never Radar (Q18). Defaults: " + json.dumps(OD["exclusiveWhileDriving"]) + ".")
+SG = C["surge"]
+S["SurgePoint"] = obj({"atMin": i("Minutes from startAt.", minimum=0), "multiplier": n(minimum=SG["minMultiplier"])}, ["atMin", "multiplier"])
+S["SurgeSchedule"] = obj(OrderedDict([
+    ("scheduleId", ref("Id")), ("zoneId", ref("Id")),
+    ("categoryIds", arr(ref("CategoryId"), uniqueItems=True, description="Empty = every category of the zone.")),
+    ("startAt", ref("Timestamp")), ("endAt", ref("Timestamp")),
+    ("stepMinutes", {**i(minimum=1), "default": SG["stepMinutes"]}), ("cap", {**n(minimum=1, maximum=SG["capMax"]), "description": "No point and no step is above this: the admin's maximum, at most capMax (6, v0.6.0; v0.7.1: the server sets it to the highest point, the slider value). The quote is also kept within the zone's pricing surge.maxMultiplier."}),
+    ("points", arr(ref("SurgePoint"), minItems=SG["minPoints"], description="Sorted by atMin; the first at 0, the last at the end; straight lines between.")),
+    ("status", s(enum=["scheduled", "active", "ended", "cancelled"])), ("version", i(minimum=1)),
+    ("createdBy", ref("Id")), ("createdAt", ref("Timestamp")),
+]), ["scheduleId", "zoneId", "categoryIds", "startAt", "endAt", "stepMinutes", "cap", "points", "status", "version"],
+    "A surge curve over time (v0.5.0, CONTRACT.md §3.4, contract.json#surge). " + SG["valueAt"] + ". Cases: fixtures/surge.json.")
+S["SurgeScheduleCommand"] = obj(OrderedDict([
+    ("expectedVersion", i("Version of the schedule being replaced; 0 when the zone has none.", minimum=0)),
+    ("categoryIds", arr(ref("CategoryId"), uniqueItems=True)), ("startAt", ref("Timestamp")), ("endAt", ref("Timestamp")),
+    ("stepMinutes", {**i(minimum=1), "default": SG["stepMinutes"]}), ("points", arr(ref("SurgePoint"), minItems=SG["minPoints"])),
+    ("note", s(maxLength=1000)),
+]), ["expectedVersion", "startAt", "endAt", "points"], "Create or replace the zone's surge schedule. A flat manual surge is two points with the same multiplier.")
+S["QuoteSurge"] = obj({"multiplier": n(minimum=1), "until": {"allOf": [ref("Timestamp")], "description": "When the current step ends (the next step may differ); null for a flat surge."},
+                       "scheduleId": ref("Id")}, ["multiplier"], "The surge step this quote was priced in (v0.5.0); display only, the quote total already includes it.")
+AU = C["auth"]
+S["PhoneE164"] = s("E.164 phone number.", pattern=r"^\+[1-9][0-9]{6,14}$")
+S["OtpRequest"] = obj({"phone": ref("PhoneE164"), "app": s("Which app signs in; decides the actor of the tokens.", enum=["rider", "driver"]),
+                       "linkToken": s("From a PHONE_REQUIRED provider sign-in: links this phone to that account.", minLength=1),
+                       "locale": ref("Language")}, ["phone", "app"], "Start a phone sign-in: the server sends the code by " + AU["otp"]["channel"] + " (none to a test number, contract.json#auth.testSignIn).")
+S["OtpChallenge"] = obj({"requestId": s(), "sessionId": ref("Id"), "expiresAt": ref("Timestamp"),
+                         "retryAfterSeconds": {**i(minimum=0), "default": AU["otp"]["retryAfterSeconds"]}},
+                        ["requestId", "sessionId", "expiresAt", "retryAfterSeconds"],
+                        f"The code is {AU['otp']['codeLength']} digits and lives {AU['otp']['expiresSeconds']} s; at most {AU['otp']['maxAttempts']} attempts.")
+S["OtpVerifyRequest"] = obj({"phone": ref("PhoneE164"), "sessionId": ref("Id"), "code": s(pattern=r"^[0-9]{%d}$" % AU["otp"]["codeLength"]),
+                             "linkToken": s(minLength=1)}, ["phone", "sessionId", "code"])
+S["AuthTokens"] = obj({"accessToken": s("JWT bearer token.", minLength=1), "refreshToken": s("Opaque, rotated on every refresh.", minLength=1),
+                       "expiresIn": {**i(minimum=1), "description": "Access token lifetime, seconds.", "default": AU["tokens"]["accessExpiresSeconds"]},
+                       "actor": s(enum=["rider", "driver"]), "isNewRider": b("First sign-in: the app asks for the name."), "isNewDriver": b("First sign-in: the app starts onboarding.")},
+                      ["accessToken", "refreshToken"], "Signed in. Actor, subject id and zone scope are inside the access token.")
+S["ProviderSignInRequest"] = obj({"provider": s(enum=AU["providers"]), "idToken": s("The provider's identity token, verified server-side.", minLength=1),
+                                  "app": s(enum=["rider", "driver"]), "name": s(maxLength=120)}, ["provider", "idToken", "app"])
+S["PhoneRequired"] = obj({"code": s(const="PHONE_REQUIRED"), "linkToken": s(minLength=1), "name": s(),
+                          "firstName": s("v0.5.3: what the provider gave, for the driver's details screen; editable."), "lastName": s("v0.5.3"),
+                          "email": s("v0.5.3: may be Apple's hidden relay address; editable.", format="email")}, ["code", "linkToken"],
+                         "No account is linked to this provider identity yet: verify a phone with this linkToken on the OTP calls and the account is created linked.")
+S["ProviderSignInResult"] = {"oneOf": [ref("AuthTokens"), ref("PhoneRequired")], "description": AU["providerNote"]}
+S["RefreshRequest"] = obj({"refreshToken": s(minLength=1)}, ["refreshToken"])
+# v0.15.0 (owner 2026-10-29, sign-in group 1): waiting list and the test accounts of staging builds.
+S["WaitlistRequest"] = obj({"phone": ref("PhoneE164"), "app": s(enum=["rider", "driver"]), "locale": ref("Language")}, ["phone", "app"],
+                           "v0.15.0: join the waiting list after 403 sign_in_restricted (contract.json#auth.waitlist).")
+S["WaitlistReceipt"] = obj({"status": s(const="saved"), "requestId": s()}, ["status", "requestId"], "v0.15.0: the number is on the waiting list.")
+S["WaitlistEntry"] = obj({"phone": ref("PhoneE164"), "app": s(enum=["rider", "driver"]), "locale": ref("Language"),
+                          "firstAt": ref("Timestamp"), "lastAt": ref("Timestamp"), "count": i("How many times this number asked.", minimum=1)},
+                         ["phone", "app", "firstAt", "lastAt", "count"], "v0.15.0: one number on the waiting list, per app.")
+S["TestAccount"] = obj({"phone": ref("PhoneE164"), "app": s(enum=["rider", "driver"]), "status": s(AU["testAccounts"]["statusNote"], enum=AU["testAccounts"]["statuses"]),
+                        "name": s("The account's first name, when it has one.")}, ["phone", "app", "status"], "v0.15.0: a test number and its account's status.")
+S["TestAccountList"] = obj({"accounts": arr(ref("TestAccount"))}, ["accounts"], AU["testAccounts"]["note"])
+S["PushDeviceRequest"] = obj({"token": s("Push token from the provider.", minLength=1), "provider": s(enum=AU["devices"]["providers"]),
+                              "platform": s(enum=AU["devices"]["platforms"]), "appVersion": s(pattern=r"^\d+\.\d+\.\d+$"), "locale": ref("Language")},
+                             ["token", "provider", "platform"], AU["devices"]["note"])
+S["PushDeviceAck"] = obj({"status": s(enum=["registered", "unregistered"]), "requestId": s()}, ["status"])
+S["PushDeviceUnregister"] = obj({"token": s(minLength=1)}, ["token"])
+
+S["RiderAppConfig"] = obj(OrderedDict(list(CONFIG_HEAD.items()) + [
+    ("catalog", ref("CategoryCatalog")),
+    ("features", {"type": "object", "properties": {"scheduledRides": b(), "wallet": b(), "pin": b(), "shareTrip": b()},
+                  "additionalProperties": {"type": "boolean"}}),
+    ZONE_PM,
+    ("wallet", obj({"usedFirst": b("The balance (one per currency, no conversion) pays first.")})),
+    ("tips", arr(ref("AmountOption"), description="Tip options in admin order.")),
+    ("raiseSteps", arr(ref("AmountOption"), description="Raise-offer quick steps while searching, in admin order.")),
+    ("promoCap", {"oneOf": [ref("Money"), {"type": "null"}], "description": "Most a promotion may take off one trip in this country; null = no cap set."}),
+    ("pickupFee", ref("RiderPickupFees")),
+    ("booking", obj({"maxStops": i(minimum=0, maximum=10), "bookingHorizonDays": i(minimum=0),
+                     "maxPickupMoveMeters": i("How far the rider may move the pickup after accept; further = cancel and rebook.", minimum=0)})),
+    ("cancelFees", ref("CancelFees")),
+    ("waiting", ref("RiderWaiting")),
+    ("cancelReasons", arr(obj({"code": ref("RiderCancelReasonCode"), "title": s(minLength=1)}, ["code", "title"]))),
+    ("rideCheck", ref("RideCheck")),
+    ("appUpdate", ref("AppUpdate")),
+    ("raisePrice", obj({"maxFactor": n("v0.18.6 (G4-E4): the most the fare may reach = maxFactor × the booked fare; the app hides raise buttons above it. "
+                                       "Written by the server from DispatchDocument.raisePrice.maxFactor of the zone (default 2). " + C["dispatch"]["raisePrice"]["note"],
+                                       minimum=C["dispatch"]["raisePrice"]["range"][0], maximum=C["dispatch"]["raisePrice"]["range"][1])})),
+]), ["version", "publishedAt", "zoneId", "currency", "timeZone"],
+    "Per-zone rider document built by Admin exporters. Unknown keys are ignored; missing keys fall back to the app seed.")
+S["DriverAppConfig"] = obj(OrderedDict(list(CONFIG_HEAD.items()) + [
+    ("catalog", ref("CategoryCatalog")),
+    ("features", {"type": "object", "properties": {"scheduledRides": b(), "performance": b()},
+                  "additionalProperties": {"type": "boolean"}}),
+    ZONE_PM,
+    ("booking", obj({"maxStops": i(minimum=0, maximum=10),
+                     "maxPickupMoveMeters": i("Pickup move limit after accept; the driver is notified of a move.", minimum=0)})),
+    ("offers", obj({"radarSeconds": i(minimum=1), "exclusiveSeconds": i(minimum=1),
+                    "radarOn": b("Radar offers in this zone (v0.5.0)."), "exclusiveOn": b("Exclusive offers in this zone (v0.5.0)."),
+                    "assignAcceptSeconds": i("Time to accept a ride assigned by Movera (v0.5.0; also reservations.assignAcceptSeconds).", minimum=1),
+                    "radarApp": ref("RadarAppLimits"), "exclusiveWhileDriving": ref("ExclusiveWhileDriving"),
+                    "offerCard": {"type": "object", "description": "Which fields the offer card shows.",
+                                  "properties": {"netFare": b(), "pickupAddress": b(), "dropoffAreaOnly": b(), "stops": b(),
+                                                 "riderRating": {**b("v0.18.6 (G4 decision 3): show the rider's rating on the offer card (default true); false = the server sends no Offer.riderRating for trips of this zone. " + C["driverOffers"]["riderRating"]["note"]), "default": True}},
+                                  "additionalProperties": {"type": "boolean"}},
+                    "exclusiveReasons": {**arr(obj({"id": s(pattern="^[a-z][a-z0-9_-]{0,63}$"), "text": s(), "on": b()}, ["id", "text", "on"]),
+                                               description="Deprecated in v0.18.6 and ignored (owner G4-E7): no 'why you got this trip' line on offers. " + C["driverOffers"]["whyYouRemoved"]), "deprecated": True},
+                    "autoOffline": obj({"missedExclusive": i("Exclusive offers the driver let expire in a row before he is set offline (default 10, owner decision 35; 3 before v0.5.6; v0.18.120: a decline never counts and does not reset the count). " + C["autoOffline"]["note"], minimum=0),
+                                        "noFixMinutes": i("v0.18.4 (G3-R1): no position for this many minutes while online (not on a trip) → the server sets the driver offline (default 5; 0 = never). " + C["driverHome"]["setOffline"]["note"], minimum=0),
+                                        "hiddenComesBackMin": n(minimum=0)})})),
+    ("pickupPay", ref("DriverPickupPay")),
+    ("driverBonus", ref("DriverBonusLimits")),
+    ("cancelFees", ref("CancelFees")),
+    ("waiting", ref("DriverWaiting")),
+    ("destinationMode", {"type": "object", "properties": {"perDay": i(minimum=0)}}),
+    ("nextTrips", {"type": "object", "properties": {"on": b()}}),
+    ("reservations", ref("DriverReservations")),
+    ("cancelReasons", obj({"driverBeforeTrip": arr(ref("DriverBeforeTripCancelReasonCode")),
+                           "driverDuringTrip": arr(ref("DriverDuringTripCancelReasonCode")),
+                           "driverNextTrip": arr(ref("DriverNextTripCancelReasonCode")),
+                           "scheduled": arr(ref("ScheduledCancelReasonCode")),
+                           "noShow": arr(ref("NoShowReasonCode"))},
+                          desc="Enabled codes per reason sheet; titles come from `texts`.")),
+    ("drivingLimits", {"type": "object", "properties": {"maxHoursPerDay": n(minimum=0, maximum=24), "restMinutes": n(minimum=0)}}),
+    ("rideCheck", ref("RideCheck")),
+    ("texts", {"type": "object", "properties": {"byLanguage": {"type": "object", "additionalProperties": {"type": "object"}}}}),
+    ("notices", {"type": "object"}),
+    ("appUpdate", ref("AppUpdate")),
+]), ["version", "publishedAt", "zoneId", "currency", "timeZone"],
+    "Per-zone driver document built by Admin exporters. Unknown keys are ignored; missing keys fall back to the app seed.")
+
+# --- v0.5.1: server-only pricing and dispatch documents, admin sign-in, locations and routes, telemetry, live drivers, outstanding fee
+PR, DP, CD = C["pricing"], C["dispatch"], C["configDocs"]
+def money(desc): return {"allOf": [ref("Money")], "description": desc}
+S["CategoryPricingWaiting"] = obj({"freeWaitMin": n(minimum=0, maximum=30), "perMin": money("Per minute after the free wait, charged per second (contract.json#pricing.waiting)."),
+                                   "noShowAfterMin": n("Equals freeWaitMin (owner Q41).", minimum=0), "noShowFee": ref("Money")},
+                                  ["freeWaitMin", "perMin", "noShowAfterMin", "noShowFee"], "Waiting at pickup for one category; RiderAppConfig / DriverAppConfig waiting.byCategory carry the same values.")
+S["CategoryPricing"] = obj(OrderedDict([
+    ("enabled", b("The category is offered in this zone.")),
+    ("base", ref("Money")), ("perKm", money("Per km; minor units, e.g. 1200 = 12 kr/km.")), ("perMin", ref("Money")),
+    ("minimum", money("The ride part is raised to this (minimum_adjust line).")),
+    ("maximum", {"oneOf": [ref("Money"), {"type": "null"}], "description": "The ride part is lowered to this (maximum_adjust line); null = no maximum (the admin's 0)."}),
+    ("appFeePct", n("Added to the rider's price: % of ride part + extras. Movera keeps it.", minimum=0, maximum=50)),
+    ("commissionPct", n("Movera's commission on the ride part and the extras except waiting (owner decisions 17, 18).", minimum=0, maximum=60)),
+    ("extraStopFee", ref("Money")), ("stopWaitPerMin", money("Waiting at a stop, per minute, charged per second from the driver's arrived-at-stop to leaving-stop; no free minutes (v0.7.1).")),
+    ("childSeatFee", money("v0.7.1: the ONE seat fee, only on the child_seat category (owner 2026-10-27): every child_seat trip includes one seat and adds it once. On another category: 400 seat_fee_not_child_seat. babySeatFee is gone.")),
+    ("waiting", ref("CategoryPricingWaiting")),
+    ("riderPickupFee", ref("RiderPickupFee")),
+]), ["enabled", "base", "perKm", "perMin", "minimum", "maximum", "appFeePct", "commissionPct", "extraStopFee", "stopWaitPerMin", "waiting", "riderPickupFee"],
+    "One category's prices in a zone (admin Pricing; zonePricing.ts CategoryPrice + commission + rider pickup fee).")
+S["PricingFees"] = obj({"airportPickup": ref("Money"), "airportDropoff": ref("Money"), "reservationFee": money("Added to kind=scheduled trips (reservation_fee line)."),
+                        "cleaningFee": money("Charged afterwards by an admin adjust; not in the fare formula."), "tollsPassThrough": b("Tolls added to the fare; no tolls are priced in v0.5.1.")},
+                       ["airportPickup", "airportDropoff", "reservationFee", "cleaningFee", "tollsPassThrough"])
+S["FixedRoute"] = obj({"id": ref("Id"), "from": s(minLength=1), "to": s(minLength=1), "categoryId": ref("CategoryId"), "price": ref("Money")},
+                      ["id", "from", "to", "categoryId", "price"], "A fixed price between two admin-named places: replaces base + distance + time; no surge, minimum or maximum.")
+S["SurgeStep"] = obj({"ratio": n("Requests per free driver at which this step starts.", exclusiveMinimum=0), "multiplier": n(minimum=1, maximum=PR["maxMultiplier"])}, ["ratio", "multiplier"])
+S["SurgeProfile"] = obj({"id": s(minLength=1), "name": s(), "days": arr(i(minimum=0, maximum=6), description="0 = Monday … 6 = Sunday."),
+                         "windows": arr(obj({"from": s(pattern=r"^\d\d:\d\d$"), "to": s(pattern=r"^\d\d:\d\d$")}, ["from", "to"])),
+                         "steps": arr(ref("SurgeStep")), "cap": n("The profile's own maximum (admin, ×1 to ×6; v0.7.1: the only limit of smart surge).", minimum=1, maximum=PR["maxMultiplier"]), "isDefault": b()},
+                        ["id", "name", "days", "windows", "steps", "cap", "isDefault"])
+S["SmartSurge"] = obj({"enabled": b("Automatic surge; false in the test week (owner decision 21)."), "activeFrom": s(pattern=r"^\d\d:\d\d$"), "activeTo": s(pattern=r"^\d\d:\d\d$"),
+                       "checkEveryMin": i(minimum=1, maximum=15), "holdMin": i(minimum=1, maximum=30), "stopAfterMin": i(minimum=1, maximum=60), "cooldownMin": i(minimum=1, maximum=30),
+                       "profiles": arr(ref("SurgeProfile"))},
+                      ["enabled", "profiles"], "The admin's smart surge settings. v0.7.1: the server runs it (contract.json#smartSurge, fixtures/smart_surge.json); off until enabled.")
+S["ScheduledSurge"] = obj({"id": s(minLength=1), "name": s(), "multiplier": n(minimum=1, maximum=PR["maxMultiplier"]), "startsAt": ref("Timestamp"), "endsAt": ref("Timestamp")},
+                          ["id", "multiplier", "startsAt", "endsAt"], "A flat surge for a time window, from the pricing document.")
+S["PricingSurge"] = obj({"maxMultiplier": {**n(minimum=1, maximum=PR["maxMultiplier"]), "deprecated": True, "description": "Deprecated in v0.7.1 and ignored: the maximum of each surge is the value the admin chose on its slider (owner 2026-10-27, no extra box). Kept readable for one release."},
+                         "smart": ref("SmartSurge"), "scheduled": arr(ref("ScheduledSurge"), description="v0.7.1: overlapping windows, the higher multiplier counts."),
+                         "notifyDrivers": {**b("Deprecated in v0.7.2 and ignored: drivers get no surge notice (owner 2026-10-28, contract.json#surgeNoticeRemoved)."), "deprecated": True, "default": False}}, ["smart", "scheduled"],
+                        "Surge sources after the zone's surge schedule (§3.4): " + PR["surgeSource"])
+S["PricingDocument"] = obj(OrderedDict([
+    ("version", i("Server-stamped revision of the zone's live pricing document (contract.json#configVersion).", minimum=1)), ("publishedAt", ref("Timestamp")),
+    ("zoneId", ref("Id")), ("currency", ref("CurrencyCode")), ("country", ref("CountryCode")), ("timeZone", s(pattern=r"^[A-Za-z_]+(/[A-Za-z0-9_+\-]+)*$")),
+    ("priceStep", money("The total is rounded once, half-up, to a multiple of this (admin fees.rounding).")),
+    ("categories", {"type": "object", "propertyNames": ref("CategoryId"), "additionalProperties": ref("CategoryPricing")}),
+    ("fees", ref("PricingFees")),
+    ("fixedRoutes", arr(ref("FixedRoute"))),
+    ("surge", ref("PricingSurge")),
+    ("usesStandard", b("v0.8.0: set by the server when it serves or uses the country standard for this zone (contract.json#configDocs.standard).")),
+]), ["version", "publishedAt", "zoneId", "currency", "country", "priceStep", "categories", "fees", "fixedRoutes", "surge"],
+    "Server-only (contract.json#configDocs): the zone's prices, read by the server's quote engine. Never served to the apps. " + PR["note"] + " Sample: fixtures/config/pricing_document.json.",
+    **{"x-server-only": True})
+S["DispatchModeRules"] = obj({"on": b(), "drivers": i(minimum=1, maximum=30, description="radar: shown at once (1-30); exclusive: tried one after the other per radius step (1-10)."),
+                              "seconds": i(minimum=5, maximum=120, description="radar 5-120, exclusive 5-60."), "then": s(enum=sorted(set(DP["then"]["radar"] + DP["then"]["exclusive"]))),
+                              "steps": arr(n(exclusiveMinimum=0, maximum=50), minItems=1, maxItems=5, description="v0.18.11 dispatch start: optional own search steps (km, strictly increasing) for this mode. Missing = radius.steps."),
+                              "reaskAfterSeconds": i(minimum=5, maximum=600, description="v0.18.27 (owner Q1 2026-11-04, exclusive only): with Radar off, the wait before drivers who all said no are asked again. Missing = this mode's seconds.")},
+                             ["on", "drivers", "seconds", "then"], "Radar: then is widen | exclusive | widen_then_exclusive. Exclusive: then is radar | widen | widen_then_radar.")
+S["DispatchTimeRule"] = obj({"id": s(minLength=1), "on": b(), "from": s(pattern=r"^\d\d:\d\d$"), "to": s(pattern=r"^\d\d:\d\d$"), "mode": s(enum=DP["modes"])},
+                            ["id", "on", "from", "to", "mode"], "Zone-local [from, to); wraps midnight when from > to.")
+S["DispatchChoose"] = obj({"how": s(enum=DP["chooseHow"]), "radarAbove": n("Busy level (requests per free driver) from which Auto uses Radar.", exclusiveMinimum=0, maximum=10),
+                           "main": s(enum=DP["modes"]), "backup": s(enum=DP["modes"] + ["none"], description="Deprecated (v0.18.11 dispatch start): optional, ignored; `then` decides fallbacks. The admin no longer shows it.", deprecated=True),
+                           "times": arr(ref("DispatchTimeRule"))}, ["how", "radarAbove", "main", "times"])
+S["DispatchFactor"] = obj({"id": s(enum=["eta", "rating", "acceptance", "cancel", "idle", "finishing", "favourite"]), "on": b(), "weight": n(minimum=0)}, ["id", "on", "weight"])
+S["DispatchWaitingStep"] = obj({"id": s(minLength=1), "kind": s(enum=DP["waitingKinds"], **{"x-skipped-in-test-week": DP["skippedWaitingKinds"]}), "on": b(),
+                                "afterMin": n("From search start.", minimum=0, maximum=30), "message": s(), "extraMin": {"type": ["number", "null"], "description": "keep_waiting: minutes added on Keep waiting."}},
+                               ["id", "kind", "on", "afterMin", "message"])
+S["DispatchDocument"] = obj(OrderedDict([
+    ("version", i("Server-stamped revision of the zone's live dispatch document (contract.json#configVersion).", minimum=1)), ("publishedAt", ref("Timestamp")),
+    ("zoneId", ref("Id")), ("country", ref("CountryCode")), ("timeZone", s("IANA zone for the time rules.", pattern=r"^[A-Za-z_]+(/[A-Za-z0-9_+\-]+)*$")),
+    ("radar", ref("DispatchModeRules")), ("exclusive", ref("DispatchModeRules")), ("choose", ref("DispatchChoose")),
+    ("rulesFrom", s("Kept, ignored in v0.5.1: the pickup zone's document governs the search.", enum=["driver", "pickup"])),
+    ("radius", obj({"steps": arr(n(exclusiveMinimum=0, maximum=50), minItems=1, description="km, strictly increasing."), "maxWaitMin": i(minimum=1, maximum=30)}, ["steps", "maxWaitMin"])),
+    ("factors", arr(ref("DispatchFactor"), minItems=1)),
+    ("finishing", obj({"exclusive": b(), "withinMin": n(minimum=0), "withinKm": n(minimum=0)}, ["exclusive", "withinMin", "withinKm"])),
+    ("favourite", obj({"on": b(), "maxKm": n(minimum=0)}, ["on", "maxKm"])),
+    ("exclusiveWhileDriving", ref("ExclusiveWhileDriving")),
+    ("waiting", arr(ref("DispatchWaitingStep"))),
+    ("raisePrice", obj({"maxFactor": n("v0.18.6 (owner G4-E4 '2×, admin can change'): the rider may raise the fare to at most maxFactor × the booked fare in this zone (default 2). "
+                                       "Missing = 2. The server copies it into RiderAppConfig.raisePrice.maxFactor.",
+                                       minimum=C["dispatch"]["raisePrice"]["range"][0], maximum=C["dispatch"]["raisePrice"]["range"][1])}, ["maxFactor"])),
+    ("start", obj({"mode": s("Which offer goes out first (contract.json#dispatch.start). Missing = auto (choose decides, as before).", enum=DP["start"]["modes"]),
+                   "nearKm": n("byDistance: the nearest driver (smallest km) within nearKm gets Exclusive first, else Radar first. Default 2.", exclusiveMinimum=0, maximum=50)}, ["mode"],
+                  DP["start"]["note"])),
+    ("limits", obj({"maxPickupKm": n("No offer to a driver farther than this (km). Missing = the widest search step.", exclusiveMinimum=0, maximum=50),
+                    "maxPickupEtaMin": n("No offer to a driver whose pickup ETA (minutes, contract.json#dispatch.eta) is above this. 0 or missing = off.", minimum=0, maximum=60)}, [],
+                   DP["limits"]["note"])),
+    ("neighbours", obj({"on": b(), "zoneIds": arr(ref("Id"), uniqueItems=True), "afterStep": i("1-based search step from which drivers of zoneIds are also asked. Missing = the last step.", minimum=1)},
+                       ["on", "zoneIds"], DP["neighbours"]["note"])),
+    ("usesStandard", b("v0.8.0: set by the server when it serves or uses the country standard for this zone (contract.json#configDocs.standard).")),
+]), ["version", "publishedAt", "zoneId", "country", "timeZone", "radar", "exclusive", "choose", "radius", "factors", "finishing", "favourite", "exclusiveWhileDriving", "waiting"],
+    "Server-only (contract.json#configDocs): the zone's automatic dispatch rules (admin Dispatch, a subset of the movera.dispatch.rules export, admin field names). "
+    "Never served to the apps; DriverAppConfig.offers timers must equal radar/exclusive seconds and on. Algorithm: contract.json#dispatch, CONTRACT.md §3.6. Sample: fixtures/config/dispatch_document.json.",
+    **{"x-server-only": True, "x-ranges": DP["ranges"]})
+S["DispatchControl"] = obj({"zoneId": ref("Id"), "paused": b("No automatic offers; waiting steps and the search end keep running."),
+                            "mode": {"oneOf": [s(enum=DP["modes"]), {"type": "null"}], "description": "Forced mode for new searches; null = the rules."},
+                            "by": ref("Id"), "at": ref("Timestamp"), "version": i(minimum=0)},
+                           ["zoneId", "paused", "mode", "version"], "Live dispatch switch of a zone (outside publishing). " + DP["control"]["note"])
+S["DispatchControlCommand"] = obj({"expectedVersion": i("Version of the control being replaced; 0 when the zone has none.", minimum=0), "paused": b(),
+                                   "mode": {"oneOf": [s(enum=DP["modes"]), {"type": "null"}]}, "note": s(maxLength=1000)},
+                                  ["expectedVersion", "paused", "mode"])
+S["SearchStep"] = obj({"id": s(minLength=1), "kind": s(enum=[k for k in DP["waitingKinds"] if k not in DP["skippedWaitingKinds"]]), "message": s(),
+                       "extraMin": {"type": ["number", "null"]}, "at": ref("Timestamp")}, ["id", "kind", "message", "extraMin", "at"],
+                      "The latest rider-waiting step of the search (v0.5.1, contract.json#dispatch.searchStep). keep_waiting: the app asks Keep waiting / Stop (POST /trips/{tripId}/keep-waiting); busy: a ride now goes on searching, it is only a message (noDriverNearby.liveNoEnd).")
+S["RaisePriceCommand"] = obj({"expectedVersion": i(minimum=1), "increase": ref("Money")}, ["expectedVersion", "increase"],
+                             "The rider raises their offer while the search is on (owner decision 25, contract.json#dispatch.raisePrice): a positive amount in the trip's currency; "
+                             "the new fare may not pass raisePrice.maxFactor × the quoted fare.")
+S["KeepWaitingCommand"] = obj({"expectedVersion": i("Optional; the answer does not change the version.", minimum=1), "answer": s(enum=DP["keepWaitingAnswers"])}, ["answer"],
+                              "Answer to a keep_waiting step: wait = the search end moves by the step's extraMin; stop = the normal free rider cancel (owner decision 24).")
+AA = C["auth"]["admin"]
+S["AdminPermission"] = s(C["adminPermissions"]["note"], enum=C["adminPermissions"]["values"], **{"x-groups": C["adminPermissions"]["groups"], "x-v050": {k: v for k, v in C["adminPermissions"]["v050"].items() if k != "note"}})
+S["AdminScope"] = obj({"zones": {"oneOf": [s(const="all"), arr(ref("Id"))], "description": "\"all\" or the zone ids the admin may act in."},
+                       "countries": arr(ref("CountryCode")), "fleetPartnerId": ref("Id")}, ["zones"])
+S["AdminMe"] = obj(OrderedDict([("adminId", ref("Id")), ("email", s(format="email")), ("name", s()), ("firstName", s("v0.18.16: the first name set in Team; absent until set (contract.json#adminNames).", minLength=1, maxLength=40)), ("role", ref("AdminRole")),
+                                ("permissions", arr(ref("AdminPermission"), uniqueItems=True, description="Fully expanded; super has all of them.")),
+                                ("scope", ref("AdminScope")), ("language", ref("Language")),
+                                ("idleTimeoutSeconds", {**i(minimum=AA["idleTimeoutMinutesRange"][0] * 60, maximum=AA["idleTimeoutMinutesRange"][1] * 60), "default": AA["idleTimeoutSecondsDefault"]}),
+                                ("approvalExempt", b("v0.7.2: true for every admin (one admin is enough everywhere, owner 2026-10-28): changes go live at once, never 202 pending_approval."))]),
+                   ["adminId", "email", "name", "role", "permissions", "scope", "idleTimeoutSeconds", "approvalExempt"], "The signed-in admin (maps 1:1 onto the panel's Agent; adminId = id).")
+S["AdminSession"] = obj({"accessToken": s(minLength=1), "refreshToken": s("Opaque, rotated on every refresh.", minLength=1),
+                         "expiresIn": {**i(minimum=1), "default": AA["accessExpiresSeconds"]}, "actor": s(const="admin"), "admin": ref("AdminMe")},
+                        ["accessToken", "refreshToken", "expiresIn", "actor", "admin"], AA["note"])
+S["AdminSignInRequest"] = obj({"email": s(format="email", maxLength=254), "password": s(minLength=1, maxLength=256, writeOnly=True)}, ["email", "password"])
+S["SetupPasswordRequest"] = obj({"setupToken": s(minLength=16), "password": s(minLength=AA["passwordMinLength"], maxLength=256, writeOnly=True)}, ["setupToken", "password"],
+                                f"One-time link token (single use, {AA['setupLinkHours']} h). Password at least {AA['passwordMinLength']} characters, stored as argon2id.")
+S["SetupTokenRequest"] = obj({"setupToken": s(minLength=16)}, ["setupToken"])
+S["SetupLinkInfo"] = obj({"email": s(format="email"), "name": s(), "expiresAt": ref("Timestamp")}, ["email", "name", "expiresAt"])
+S["SetupLink"] = obj({"url": s(format="uri"), "expiresAt": ref("Timestamp")}, ["url", "expiresAt"], "A one-time password setup link for an admin; send it to them out of band.")
+MP = C["maps"]
+S["AutocompleteRequest"] = obj({"query": s(minLength=1, maxLength=200), "latitude": n(minimum=-90, maximum=90), "longitude": n(minimum=-180, maximum=180),
+                                "limit": i(minimum=1, maximum=MP["autocompleteMaxSuggestions"], default=MP["autocompleteMaxSuggestions"])}, ["query"],
+                               "latitude / longitude: the bias point (wire exception, contract.json#wire.location.locationsException).")
+S["AddressSuggestion"] = obj({"title": s(minLength=1), "subtitle": s(), "latitude": n(minimum=-90, maximum=90), "longitude": n(minimum=-180, maximum=180),
+                              "placeId": s("Provider place id; send it to /locations/geocode to resolve a suggestion without coordinates.")}, ["title"])
+S["AddressSuggestionList"] = obj({"suggestions": arr(ref("AddressSuggestion"), maxItems=MP["autocompleteMaxSuggestions"], description="Empty = nothing found.")}, ["suggestions"])
+S["GeocodeRequest"] = obj({"query": s(minLength=1, maxLength=300), "placeId": s()}, ["query"])
+S["GeocodeResult"] = obj({"address": s(), "latitude": n(minimum=-90, maximum=90), "longitude": n(minimum=-180, maximum=180), "placeId": s()},
+                         desc="No coordinates = no match (200, never 404).")
+S["ReverseGeocodeRequest"] = obj({"latitude": n(minimum=-90, maximum=90), "longitude": n(minimum=-180, maximum=180)}, ["latitude", "longitude"])
+S["ReverseGeocodeResult"] = obj({"address": {"type": ["string", "null"], "description": "null or blank = no name for this point."},
+                                 "latitude": n(minimum=-90, maximum=90), "longitude": n(minimum=-180, maximum=180)}, ["address", "latitude", "longitude"],
+                                "The address in the caller's profile language (or Accept-Language when sent).")
+S["LatLng"] = obj({"lat": n(minimum=-90, maximum=90), "lng": n(minimum=-180, maximum=180)}, ["lat", "lng"])
+TPATH = C["tripPath"]
+S["TripPath"] = obj({"tripId": ref("Id"), "source": s(enum=TPATH["sources"], description="driven: thinned from the trip's GPS trace; planned: the server's road route (trace deleted or never sent)."),
+                     "points": arr(ref("LatLng"), minItems=2, maxItems=TPATH["maxPoints"], description="The line, in order."),
+                     "pickup": ref("LatLng"), "dropoff": ref("LatLng"), "stops": arr(ref("LatLng"), description="Middle stops, in order."),
+                     "keptUntil": ref("Timestamp")},
+                    ["tripId", "source", "points", "pickup", "dropoff", "stops"],
+                    "v0.17.0 (CONTRACT.md §25): the route of an ended trip. " + TPATH["retention"], addl=False)
+CPV = C["completePreview"]
+S["CompletePreview"] = obj({"previewId": ref("Id"), "expiresAt": {"allOf": [ref("Timestamp")], "description": "The frozen price holds until then (freezeSeconds after the call)."},
+                            "tripId": ref("Id"), "total": ref("Money"),
+                            "cashDue": {"allOf": [ref("Money")], "description": "What the driver collects in cash: total less what the rider's wallet would pay. Send it as cashCollected on complete."},
+                            "driverEarnings": {"allOf": [ref("Money")], "description": "The driver's part of total (TripProjection.driverEarnings after complete)."},
+                            "earlyEnd": {"type": "boolean", "description": "The driver is farther than " + str(C["pricing"]["completeNearDropoffMeters"]) + " m from the drop-off: priced as what was driven (owner decision 28)."},
+                            "fareLines": arr(ref("FareLine"))},
+                           ["previewId", "expiresAt", "tripId", "total", "cashDue", "driverEarnings", "earlyEnd", "fareLines"],
+                           "v0.18.1 (CONTRACT.md §26): the final price complete would set now, frozen for " + str(CPV["freezeSeconds"]) + " s. " + CPV["same"], addl=False)
+S["RouteRequest"] = obj({"mode": s(enum=MP["routeModes"]), "from": ref("LatLng"), "to": ref("LatLng")}, ["mode", "from", "to"])
+S["RoadRoute"] = obj({"points": arr(ref("LatLng"), minItems=2, description="The road geometry, in order."), "distanceMeters": i(minimum=0),
+                      "durationSeconds": ref("DurationSeconds"), "provider": s(examples=["osrm"])}, ["points"],
+                     "Road route for drawing. ETA shown to the rider stays TripProjection.etaSeconds.")
+S["OsrmManeuver"] = obj({"type": s(), "modifier": s(), "location": arr(n(), minItems=2, maxItems=2, description="[lng, lat]"), "exit": i(), "bearing_before": n(), "bearing_after": n()},
+                        ["type", "location"])
+S["OsrmIntersection"] = obj({"classes": arr(s()), "lanes": arr(obj({"indications": arr(s()), "valid": b()}))})
+S["OsrmStep"] = obj({"name": s(), "ref": s(), "destinations": s(), "exits": s(), "driving_side": s(), "distance": n(minimum=0), "duration": n(minimum=0),
+                     "maneuver": ref("OsrmManeuver"), "intersections": arr(ref("OsrmIntersection"))}, ["distance", "maneuver"])
+S["OsrmRoute"] = obj({"geometry": obj({"type": s(const="LineString"), "coordinates": arr(arr(n(), minItems=2, maxItems=2), minItems=2, description="[lng, lat] pairs")}, ["coordinates"]),
+                      "distance": n(minimum=0), "duration": n(minimum=0), "legs": arr(obj({"steps": arr(ref("OsrmStep")), "distance": n(), "duration": n()}))},
+                     ["geometry", "distance", "duration"])
+S["OsrmRouteResponse"] = obj({"code": s("Ok, or NoRoute (still 200).", examples=["Ok", "NoRoute"]), "routes": arr(ref("OsrmRoute")), "waypoints": arr({"type": "object"})}, ["code", "routes"],
+                             "OSRM v5 route response passed through from Movera's OSRM; only the documented subset is contract, other fields may appear.")
+TL = C["telemetry"]
+S["TelemetryLog"] = obj({"level": s(enum=TL["levels"]), "event": s(minLength=1, maxLength=200), "extra": {"type": "object"}, "error": s(maxLength=4000)}, ["level", "event"])
+S["TelemetryEvent"] = obj({"event": s(minLength=1, maxLength=200), "extra": {"type": "object"}}, ["event"])
+# v0.16.0 (owner 2026-10-29, Crashes & errors): optional fields that let the server group and filter reports (contract.json#telemetry.crashReport).
+TC = TL["crashReport"]; TE = TL["errorGroups"]
+S["TelemetryCrash"] = obj({"error": s(maxLength=4000), "stack": s(maxLength=12000), "extra": {"type": "object"},
+                           "app": s("v0.16.0", enum=TC["apps"]), "platform": s("v0.16.0", enum=TC["platforms"]),
+                           "appVersion": s("v0.16.0: e.g. 1.4.2.", maxLength=40), "build": s("v0.16.0: store build number.", maxLength=40),
+                           "screen": s("v0.16.0: route or screen name, no ids.", maxLength=200),
+                           "kind": s(f"v0.16.0: crash (the app stopped) or error (caught). Default {TC['defaultKind']}.", enum=TC["kinds"]),
+                           "occurredAt": ref("Timestamp")}, ["error"], TC["note"])
+S["ErrorGroup"] = obj({"id": ref("Id"), "app": s(enum=TE["apps"]), "platform": s(enum=TE["platforms"]),
+                       "appVersions": arr(s(), description="Versions seen in this group, newest first."), "message": s("Scrubbed message of the latest report."),
+                       "topFrame": s("Top stack frame used in the fingerprint, when there was a stack."), "kind": s(enum=TC["kinds"]),
+                       "count": i("Reports in this group.", minimum=1), "devices": i("Distinct devices (or addresses) that sent one.", minimum=0),
+                       "firstSeen": ref("Timestamp"), "lastSeen": ref("Timestamp"), "status": s(enum=TE["statuses"]),
+                       "fixedAt": {"anyOf": [ref("Timestamp"), {"type": "null"}]}},
+                      ["id", "app", "platform", "appVersions", "message", "kind", "count", "devices", "firstSeen", "lastSeen", "status"], TE["note"])
+S["ErrorGroupStatusCommand"] = obj({"status": s(enum=TE["statuses"])}, ["status"], "v0.16.0: " + TE["reopen"] + ".")
+LD = C["liveDrivers"]
+S["LiveDriver"] = obj(OrderedDict([("driverId", ref("Id")), ("firstName", s()), ("onlineStatus", ref("DriverOnlineStatus")), ("moving", b()),
+                                   ("location", ref("GeoFix")), ("lastFixAt", ref("Timestamp")),
+                                   ("stale", b(f"No fix for more than staleAfterSeconds ({LD['staleAfterSeconds']} s).")), ("activeTripId", ref("Id")),
+                                   ("tripStatus", ref("TripStatus")), ("vehicleId", ref("Id")), ("plate", s()), ("zoneId", ref("Id"))]),
+                      ["driverId", "firstName", "onlineStatus", "stale", "zoneId"])
+S["ZoneRidersOnline"] = obj({"zoneId": ref("Id"), "count": i(minimum=0)}, ["zoneId", "count"], "v0.18.4 (G3-R4): " + C["driverHome"]["ridersOnline"]["note"])
+DS = C["driverHome"]["zoneSupply"]
+S["ZoneSupply"] = obj(OrderedDict([("zoneId", ref("Id")), ("online", i(minimum=0)), ("free", i(minimum=0)), ("busy", i(minimum=0)), ("waiting", i(minimum=0)),
+                                   ("level", s(enum=DS["levels"])), ("shortage", b())]),
+                      ["zoneId", "online", "free", "busy", "waiting", "level", "shortage"], "v0.18.4 (G3-D5): " + DS["note"])
+S["LiveDriverList"] = obj({"zoneSupply": arr(ref("ZoneSupply"), description="v0.18.4 (G3-D5): supply and demand per zone; the Dashboard's rows and shortage alert."),"items": arr(ref("LiveDriver")), "staleAfterSeconds": {**i(minimum=1), "default": LD["staleAfterSeconds"]}, "serverTime": ref("Timestamp"),
+                           "ridersOnline": arr(ref("ZoneRidersOnline"), description="v0.18.4 (G3-R4): real riders online per zone of the admin, the Dashboard's 'Riders online'."),
+                           "ridersOnlineWindowSeconds": {**i(minimum=1), "default": C["driverHome"]["ridersOnline"]["windowSeconds"]},
+                           "total": {**i(minimum=0), "description": "v0.18.34 §65: " + C["liveDriversPaging"]["total"]},
+                           "nextCursor": {"oneOf": [s(), {"type": "null"}], "description": "v0.18.34 §65: " + C["liveDriversPaging"]["paging"]}},
+                          ["items", "staleAfterSeconds", "serverTime"], f"Drivers on the admin live map; the panel polls about every {LD['pollSeconds']} s.")
+S["TripTrace"] = obj({"tripId": ref("Id"), "fixes": arr(ref("GeoFix"), description="In time order."), "keptUntil": ref("Timestamp")}, ["tripId", "fixes"],
+                     f"The trip's GPS trace; deleted {LD['traceKeepDays']} days after the trip (owner decision 11).")
+RN = C["riderNearby"]
+S["NearbyVehicle"] = obj(OrderedDict([
+    ("key", s("Opaque, the same for one car through the day (it changes every day), so the app can move the car smoothly between answers. Not a driver or vehicle id.", minLength=6, maxLength=32)),
+    ("lat", n(f"Moved {C['driverHome']['nearbyBlur']['minMeters']}–{C['driverHome']['nearbyBlur']['maxMeters']} m (v0.18.4, G3-D4), then rounded to {RN['roundDecimals']} decimals.", minimum=-90, maximum=90)),
+    ("lng", n(f"Moved {C['driverHome']['nearbyBlur']['minMeters']}–{C['driverHome']['nearbyBlur']['maxMeters']} m (v0.18.4, G3-D4), then rounded to {RN['roundDecimals']} decimals.", minimum=-180, maximum=180)),
+    ("heading", n("Degrees clockwise from north, from the latest fix; absent when unknown.", minimum=0, maximum=360)),
+]), ["key", "lat", "lng"], "A free car near the rider (v0.5.2). Nothing that tells who drives it.")
+S["NearbyVehicleList"] = obj({"items": arr(ref("NearbyVehicle"), maxItems=RN["maxVehicles"], description="Nearest first."),
+                              "refreshSeconds": {**i(minimum=1), "default": RN["refreshSeconds"]},
+                              "radiusMeters": {**i(minimum=1), "default": RN["radiusMeters"]}},
+                             ["items", "refreshSeconds"], "CONTRACT.md §13: " + RN["note"] + " " + C["driverHome"]["nearbyBlur"]["note"])
+S["AccountDeletion"] = obj({"status": s(enum=C["accountDeletion"]["status"])}, ["status"], C["accountDeletion"]["note"])
+S["RiderConsents"] = obj({"rideUpdates": b(), "emailUpdates": b(), "promotions": b()})
+
+# --- realtime
+S["RealtimeEvent"] = obj(OrderedDict([
+    ("eventId", {"allOf": [ref("Id")], "description": "Server-assigned, unique per committed change (dedupe key)."}),
+    ("tripId", ref("Id")),
+    ("sequence", i("Server-assigned, contiguous per trip. Clients never number events.", minimum=1)),
+    ("version", i("Projection version after this event (unchanged for location).", minimum=1)),
+    ("kind", ref("RealtimeKind")),
+    ("occurredAt", ref("Timestamp")),
+    ("serverTime", {"allOf": [ref("Timestamp")], "description": "Send time, for clock-skew correction."}),
+    ("projection", ref("TripProjection")),
+    ("location", ref("GeoFix")),
+    ("etaSeconds", ref("DurationSeconds")),
+    ("cancelFee", {"description": "rider_cancelled / driver_cancelled: fee charged to the rider (null = none/undecided).", **nullable("Money")}),
+    ("message", ref("Message")),
+]), C["realtime"]["envelope"],
+    "Trip event envelope (contract.json#realtime). Client gate: " + "; ".join(C["realtime"]["rules"]) + ".",
+    **{"x-optional": C["realtime"]["optional"]})
+S["OfferEvent"] = obj({"eventId": ref("Id"), "sequence": i("Per-driver feed cursor for `after` replay.", minimum=1),
+                       "kind": s(enum=["offer_created", "offer_updated", "offer_withdrawn"]),
+                       "occurredAt": ref("Timestamp"), "serverTime": ref("Timestamp"),
+                       "offer": {"allOf": [ref("Offer")],
+                                 "description": "For offer_withdrawn, offer.status is claimed_elsewhere | expired | withdrawn."},
+                       "driverOffline": b("v0.8.0: this expired Exclusive offer was the last of the run that set the driver offline (contract.json#autoOffline). "
+                                          "v0.18.6 (G4-E3): also a hand-sent (assigned) one. v0.18.120 (owner 2026-11-16): never on a declined offer (a decline does not count).")},
+                      ["eventId", "sequence", "kind", "occurredAt", "serverTime", "offer"], "Driver offer feed event.")
+S["ConfigEvent"] = obj({"eventId": ref("Id"), "kind": s(const="config_published"), "doc": ref("ConfigDocName"),
+                        "zoneId": ref("Id"), "version": i(minimum=1), "publishedAt": ref("Timestamp"),
+                        "occurredAt": ref("Timestamp"), "serverTime": ref("Timestamp")},
+                       ["eventId", "kind", "doc", "zoneId", "version", "publishedAt", "occurredAt", "serverTime"],
+                       "Apps re-fetch the config document on this event.")
+S["RiderTripEvent"] = obj({"eventId": ref("Id"), "kind": s(const="rider_trip_changed"), "tripId": ref("Id"),
+                           "occurredAt": ref("Timestamp"), "serverTime": ref("Timestamp")},
+                          ["eventId", "kind", "tripId", "occurredAt", "serverTime"],
+                          "v0.18.32 (contract.json#bookedRideSeen.riderTripEvent, P21): a trip of this rider changed (made, accepted, any status), "
+                          "also when made elsewhere. The rider app reads GET /rider/trips/active again.")
+
+# --- error
+S["Error"] = obj({"code": ref("ErrorCode"), "message": s(), "requestId": s(), "retryable": b(),
+                  "reason": s(C["errors"]["reason"], pattern="^[a-z][a-z0-9_]{0,63}$"),
+                  "details": {"type": "array", "items": s(), "description": C["errors"]["details"]},
+                  "projection": {"description": "Current authoritative resource. Always present for version_mismatch and invalid_transition "
+                                                 "(TripProjection for trip commands; Offer / Driver / Rider / Vehicle / ConfigDraft for their commands).",
+                                 "anyOf": [ref("TripProjection"), ref("Offer"), ref("Driver"), ref("Rider"), ref("Vehicle"), ref("ConfigDraft"), ref("Incident")]},
+                  "preview": {"allOf": [ref("CompletePreview")], "description": "v0.18.1: with reason price_changed on POST /trips/{tripId}/complete, the fresh frozen price to show and collect (CONTRACT.md §26)."}},
+                 ["code", "message", "requestId", "retryable"])
+S["ConflictError"] = {"allOf": [ref("Error")],
+                      "if": {"properties": {"code": {"enum": ["version_mismatch", "invalid_transition"]}}, "required": ["code"]},
+                      "then": {"required": ["projection"]},
+                      "description": "409 body: version_mismatch | invalid_transition (with projection) or conflict (idempotency key reused with another body, offer claimed elsewhere)."}
+
+# --- pages (Page<T>)
+S["Page"] = obj({"items": arr({}), "nextCursor": {"type": ["string", "null"], "description": "Opaque; null on the last page."}},
+                ["items", "nextCursor"], "Generic cursor page Page<T>. Concrete pages below narrow `items`.")
+PAGES = ["TripProjection", "Offer", "Rider", "Driver", "Vehicle", "Document", "PaymentIntent", "Refund", "Payout",
+         "WalletEntry", "Notification", "Message", "SupportTicket", "Incident", "AuditEntry", "Approval",
+         "SavedPlace", "SavedPaymentMethod", "RealtimeEvent", "Quote", "AdminDispatchEvent", "Fleet", "AdminIncidentEvent", "AdminRating"]
+for p in PAGES:
+    S[f"{p}Page"] = {"allOf": [ref("Page"), {"type": "object", "properties": {"items": arr(ref(p))}}],
+                     "description": f"Page<{p}>"}
+
+# --- request bodies
+EV = {"expectedVersion": i("Version the caller last saw; stale → 409 version_mismatch.", minimum=1)}
+S["TripCommand"] = obj(dict(EV, location=ref("GeoFix")), ["expectedVersion"], "Body of driver trip commands.")
+S["BoardCommand"] = {"allOf": [ref("TripCommand"), obj({"verifiedPinToken": s("Required when the trip has pinRequired=true.")})]}
+S["CompleteCommand"] = {"allOf": [ref("TripCommand"), obj({"previewId": {"allOf": [ref("Id")], "description": "v0.18.1: the latest complete-preview's previewId. " + C["completePreview"]["frozen"] + " " + C["completePreview"]["unfrozen"]}, "cashCollected": {"allOf": [ref("Money")], "description": "v0.18.1: on a cash trip the cashDue of GET /driver/trips/{tripId}/complete-preview that the app showed; at most the fare less the wallet (else 400 cash_above_fare). Absent: the fare less the wallet."}})]}
+S["NoShowCommand"] = {"allOf": [ref("TripCommand"), obj({"reasonCode": ref("NoShowReasonCode")})]}
+S["CancelCommand"] = obj(dict(EV, reasonCode=ref("CancelReasonCode"), note=s(maxLength=1000), location=ref("GeoFix")),
+                         ["expectedVersion", "reasonCode"],
+                         "Actor comes from the token; reasonCode must be in the actor's group (rider; driverBeforeTrip/driverDuringTrip/scheduled/driverNextTrip).")
+S["EndEarlyCommand"] = obj(dict(EV, reasonCode=ref("RiderCancelReasonCode"), note=s(maxLength=1000)), ["expectedVersion"])
+S["CancelReasonCommand"] = obj({"reasonCode": ref("RiderCancelReasonCode"), "note": s(maxLength=1000)}, ["reasonCode"],
+                               "The reason a rider tells after a cancel-first (owner decision 6, v0.4.4). No expectedVersion: "
+                               "the trip's version does not change.")
+PRICE_EXTRAS = {"babySeats": {**i("v0.6.0, deprecated in v0.7.1 (read for one release): above 0 on any category but child_seat is 400 seat_not_offered; on child_seat it changes nothing (the trip always includes one seat).", minimum=0, maximum=3), "deprecated": True},
+       "childSeats": {**i("v0.6.0, deprecated in v0.7.1: as babySeats.", minimum=0, maximum=3), "deprecated": True},
+       "airportPickup": {**b("v0.6.0, deprecated in v0.7.1: ignored; the server decides the airport fees from the airport zones."), "deprecated": True},
+       "airportDropoff": {**b("v0.6.0, deprecated in v0.7.1: ignored."), "deprecated": True},
+       "fixedRouteId": {"allOf": [ref("Id")], "description": "v0.6.0: one of the zone's fixed routes; for a route of the quoted category the fixed_route line replaces the ride part, otherwise the category is priced normally."}}
+S["QuoteRequest"] = obj({"pickup": ref("Place"), "dropoff": ref("Place"), "stops": arr(ref("Place"), description="MUST be sent (may be empty)."),
+                         "categoryIds": arr(ref("CategoryId"), description="Omit for every category in the zone."),
+                         "kind": ref("TripKind"), "scheduledAt": ref("Timestamp"), "paymentMethod": ref("PaymentMethod"), **PRICE_EXTRAS},
+                        ["pickup", "dropoff", "stops"])
+S["QuoteWarning"] = obj({"reason": s(enum=["same_pickup_dropoff"]), "meters": i(minimum=0), "limitMeters": i(minimum=0)}, ["reason", "meters", "limitMeters"],
+                         "v0.18.30 (contract.json#smallFixes.samePoint, owner Q9): a warning only; the quote can still be booked.")
+S["QuoteList"] = obj({"quotes": arr(ref("Quote")), "zoneId": ref("Id"), "serverTime": ref("Timestamp"),
+                      "warnings": arr(ref("QuoteWarning"), description="v0.18.30: warnings for the rider (may be absent or empty).")}, ["quotes", "zoneId"])
+S["CreateTripRequest"] = obj({"quoteId": ref("Id"), "categoryId": ref("CategoryId"), "pickup": ref("Place"),
+                              "dropoff": ref("Place"), "stops": arr(ref("Place")), "kind": ref("TripKind"),
+                              "scheduledAt": ref("Timestamp"), "paymentMethod": ref("PaymentMethod"),
+                              "paymentMethodId": ref("Id"), "walletFirst": b("Use wallet balance before the method."),
+                              "notes": s(maxLength=500), **PRICE_EXTRAS},
+                             ["quoteId", "categoryId", "pickup", "dropoff", "stops", "kind", "paymentMethod"],
+                             "Request a quoted trip. No expectedVersion: the trip does not exist yet; Idempotency-Key dedupes. v0.6.0: babySeats, childSeats, airportPickup, airportDropoff and fixedRouteId repeat the quote's (else 400 quote_mismatch).")
+S["UpdateTripRequest"] = obj(dict(EV, routeQuoteId=ref("Id"), dropoff=ref("Place"), stops=arr(ref("Place")),
+                                  paymentMethod=ref("PaymentMethod"), paymentMethodId=ref("Id"),
+                                  pickup={"allOf": [ref("Place")], "description": "v0.5.1, optional: move the pickup, at most booking.maxPickupMoveMeters after accept."}),
+                             ["expectedVersion"], "Route change (needs routeQuoteId from /route-quote) and/or payment method change.")
+S["RouteQuoteRequest"] = obj(dict(EV, dropoff=ref("Place"), stops=arr(ref("Place")),
+                                  pickup={"allOf": [ref("Place")], "description": "v0.5.1, optional: price a moved pickup."}), ["expectedVersion", "stops"])
+S["RatingRequest"] = obj({"stars": i("Whole stars (contract.json#ratings).", minimum=C["ratings"]["min"], maximum=C["ratings"]["max"]), "tags": arr(s(pattern="^[a-z][a-z0-9_]{0,63}$")),
+                          "comment": s(maxLength=2000), "skip": b("Skip rating (ratingStatus → skipped)."),
+                          "tip": {"allOf": [ref("Money")], "description": "Rider only; creates a tip PaymentIntent."}},
+                         desc="stars required unless skip=true.")
+S["AvailabilityRequest"] = obj(dict(EV, onlineStatus=s("Requested state; server answers going_online/online/offline.", enum=["online", "offline"]),
+                                    location=ref("GeoFix")), ["expectedVersion", "onlineStatus"])
+S["LocationBatch"] = obj({"fixes": arr(ref("GeoFix"), minItems=1, maxItems=50), "tripId": ref("Id")}, ["fixes"])
+S["OfferCommand"] = obj(EV, ["expectedVersion"])
+S["DeclineOfferCommand"] = obj(dict(EV, reasonCode=s(pattern="^[a-z][a-z0-9_]{0,63}$")), ["expectedVersion"])
+S["PinVerifyRequest"] = obj({"pin": s(pattern=r"^\d{4}$", writeOnly=True)}, ["pin"])
+S["MessageRequest"] = obj({"text": s(minLength=1, maxLength=2000)}, ["text"])
+S["TicketRequest"] = obj({"tripId": ref("Id"), "category": s(pattern="^[a-z][a-z0-9_]{0,63}$"), "subject": s(minLength=1, maxLength=200),
+                          "text": s(minLength=1, maxLength=5000)}, ["category", "subject", "text"])
+S["PaymentRequest"] = obj({"purpose": s(enum=["trip", "wallet_topup", "tip"]), "tripId": ref("Id"), "amount": ref("Money"),
+                           "method": ref("PaymentMethod"), "paymentMethodId": ref("Id")}, ["purpose", "amount", "method"])
+S["TopupRequest"] = obj({"amount": ref("Money"), "method": ref("PaymentMethod"), "paymentMethodId": ref("Id")}, ["amount", "method"])
+S["AddPaymentMethodRequest"] = obj({"method": ref("PaymentMethod"), "pspToken": s("Tokenised card/account from the PSP SDK.", minLength=1),
+                                    "makeDefault": b()}, ["method", "pspToken"])
+S["DefaultPaymentMethodRequest"] = obj({"method": ref("PaymentMethod"), "paymentMethodId": ref("Id")}, ["method"])
+S["RiderProfileUpdate"] = obj(dict(EV, firstName=s(minLength=1), email=s(format="email"), language=s(pattern="^[a-z]{2}(-[A-Z]{2})?$"),
+                                   consents=obj({"rideUpdates": b(), "emailUpdates": b(), "promotions": b()})), ["expectedVersion"])
+S["DriverProfileUpdate"] = obj(dict(EV, firstName=s(minLength=1), vehicleId=ref("Id"), categoryIds=arr(ref("CategoryId")),
+                                    language=s(enum=["sv", "fr", "en"], description="v0.18.12: the driver app's language, saved to the account when the driver picks one (server notices follow it).")), ["expectedVersion"])
+S["SavedPlaceRequest"] = obj({"label": s(minLength=1, maxLength=80), "kind": s(enum=["home", "work", "other"]), "place": ref("Place")},
+                             ["label", "kind", "place"])
+S["VehicleRequest"] = obj({"make": s(), "model": s(), "year": i(minimum=1950, maximum=2100), "color": s(), "plate": s(),
+                           "seats": i(minimum=1, maximum=20), "categoryIds": arr(ref("CategoryId"))},
+                          ["make", "model", "year", "color", "plate", "seats"])
+S["DocumentUpload"] = obj({"type": ref("DocumentType"), "ownerId": {"allOf": [ref("Id")], "description": "vehicleId for vehicle documents; defaults to the driver."},
+                           "expiresAt": ref("Timestamp"), "file": s(contentMediaType="application/octet-stream")}, ["type", "file"])
+REASON = {"reasonCode": ref("AdminCancelReasonCode"), "note": s(minLength=1, maxLength=1000)}
+S["AdminCancelCommand"] = obj(dict(EV, **REASON), ["expectedVersion", "reasonCode", "note"], "Reason required.")
+S["AdminReassignCommand"] = obj(dict(EV, **REASON), ["expectedVersion", "reasonCode", "note"])
+BONUS = {"driverBonus": {"allOf": [ref("Money")], "description": "Movera-paid extra for the driver, in the zone's currency; over driverBonus.defaultLimit → 400 invalid_request."},
+         "priority": b("Show the Priority badge on the offer."),
+         "applyTo": s(C["adminDispatch"]["driverBonus"]["applyTo"]["note"], enum=C["adminDispatch"]["driverBonus"]["applyTo"]["values"])}
+S["AdminAssignCommand"] = obj(dict(EV, driverId=ref("Id"), note=s(maxLength=1000), **BONUS), ["expectedVersion", "driverId"],
+                              "Direct assign: an exclusive offer to one driver (offer kind=assigned, source=admin); the driver accepts or declines. "
+                              "409 invalid_transition once a driver has accepted (locked).")
+S["AdminRadarGroupCommand"] = obj(dict(EV, driverIds=arr(ref("Id"), minItems=C["adminDispatch"]["radarGroup"]["minDrivers"],
+                                                          maxItems=C["adminDispatch"]["radarGroup"]["maxDrivers"], uniqueItems=True),
+                                       note=s(maxLength=1000), **BONUS), ["expectedVersion", "driverIds"],
+                                  "Radar group: one radar offer per chosen driver on the zone's normal timer; the first to accept wins. Repeatable until locked.")
+S["AdminRadarGroup"] = obj({"groupId": ref("Id"), "tripId": ref("Id"), "offers": arr(ref("Offer")),
+                            "expiresAt": {"allOf": [ref("Timestamp")], "description": "Countdown end shown to the admin."},
+                            "projection": ref("TripProjection")}, ["groupId", "tripId", "offers", "expiresAt", "projection"])
+S["AdminDriverBonusCommand"] = obj(dict(EV, amount=ref("Money"), priority=b(), note=s(maxLength=1000), applyTo=BONUS["applyTo"]), ["expectedVersion", "amount"],
+                                   "Add money to the trip for the driver (paid by Movera). Open offers are updated (offer_updated) with the new fare.")
+S["NearbyDriver"] = obj({"driverId": ref("Id"), "firstName": s(), "onlineStatus": ref("DriverOnlineStatus"), "moving": b("Latest GeoFix.moving (v0.5.0)."),
+                         "location": ref("GeoFix"), "distanceMeters": i(minimum=0), "pickupEtaSeconds": ref("DurationSeconds"),
+                         "zoneId": ref("Id"), "categoryIds": arr(ref("CategoryId")), "openOfferId": ref("Id")},
+                        ["driverId", "firstName", "onlineStatus", "distanceMeters"])
+S["NearbyDriverList"] = obj({"items": arr(ref("NearbyDriver")), "scope": s(enum=C["adminDispatch"]["nearbyScopes"]),
+                             "radiusKm": n(minimum=0)}, ["items", "scope"])
+S["AdminDispatchEvent"] = obj({"eventId": ref("Id"), "sequence": i(minimum=1), "kind": s(enum=C["adminDispatch"]["eventKinds"]),
+                               "tripId": ref("Id"), "groupId": ref("Id"), "offer": ref("Offer"), "projection": ref("TripProjection"),
+                               "occurredAt": ref("Timestamp"), "serverTime": ref("Timestamp")},
+                              ["eventId", "sequence", "kind", "tripId", "occurredAt", "serverTime"],
+                              "Admin dispatch feed: offers sent, declined, expired, withdrawn or accepted, the lock, and driver bonuses.")
+S["AdminNoShowCommand"] = obj(dict(EV, note=s(minLength=1, maxLength=1000), waiveFee=b()), ["expectedVersion", "note"])
+S["AdminCompleteCommand"] = obj(dict(EV, fare=ref("Money"), note=s(minLength=1, maxLength=1000)), ["expectedVersion", "note"])
+S["AdminRefundCommand"] = obj(dict(EV, amount=ref("Money"), paymentId=ref("Id"), reason=s(minLength=1, maxLength=1000)),
+                              ["expectedVersion", "amount", "reason"],
+                              "v0.7.2: runs at once for every admin with the permission (one admin is enough, owner 2026-10-28).")
+S["AdminAdjustCommand"] = obj(dict(EV, fare=ref("Money"), waitingSeconds=i(minimum=0), waiveCancelFee=b(),
+                                   reason=s(minLength=1, maxLength=1000)), ["expectedVersion", "reason"],
+                              "Fare / waiting / cancel-fee correction; runs at once (v0.7.2, one admin is enough).")
+S["DriverStatusCommand"] = obj(dict(EV, accountStatus=ref("DriverAccountStatus"), note=s(minLength=1, maxLength=1000)),
+                               ["expectedVersion", "accountStatus", "note"])
+S["RiderStatusCommand"] = obj(dict(EV, status=s(enum=["active", "suspended"]), note=s(minLength=1, maxLength=1000)),
+                              ["expectedVersion", "status", "note"])
+S["VehicleReviewCommand"] = obj(dict(EV, decision=s(enum=["approved", "rejected", "blocked"]), note=s(maxLength=1000)),
+                                ["expectedVersion", "decision"])
+S["DocumentReviewCommand"] = obj({"decision": s(enum=["approved", "rejected"]), "expiresAt": ref("Timestamp"),
+                                  "note": s(maxLength=1000)}, ["decision"],
+                                 "Document has no version in CONTRACT.md §2; Idempotency-Key only.")
+S["FleetCompany"] = obj({"name": s(minLength=1, maxLength=120), "orgNumber": s("Organisationsnummer (SE) or SIREN / SIRET (FR).", minLength=5, maxLength=20),
+                         "address": s(minLength=1, maxLength=200)}, ["name", "orgNumber", "address"], "v0.5.3: the company of a fleet account.")
+S["FleetJoinRequest"] = obj({"code": s("Case-insensitive; spaces and a missing MV- are forgiven.", minLength=5, maxLength=12),
+                             "ownerName": s("The fleet owner's first and last name as registered (case and spaces are forgiven).", minLength=1, maxLength=120),
+                             "ownerEmail": s("The fleet owner's e-mail as registered (case is forgiven).", format="email")},
+                            ["code", "ownerName", "ownerEmail"],
+                            "v0.5.3: all three must match one approved fleet; any mismatch is 400 invalid_request with reason fleet_join_mismatch "
+                            "(one message for all three). Limited to contract.json#driverOnboarding.fleetCode.joinAttemptsPerHour, then 429.")
+S["DriverOnboardingRequest"] = obj({"firstName": s(minLength=1, maxLength=60), "lastName": s(minLength=1, maxLength=60),
+                                    "dateOfBirth": s("YYYY-MM-DD; younger than minAge → 400 invalid_request (under_age).", format="date"),
+                                    "email": s(format="email"), "country": ref("DriverCountry"),
+                                    "cityId": s("A cityId of the country (invalid_city)."), "language": s(pattern="^[a-z]{2}(-[A-Z]{2})?$"),
+                                    "accountType": ref("DriverAccountType"),
+                                    "termsAccepted": {"type": "boolean", "const": True, "description": "Must be true (terms_required); stored as the terms document, approved."},
+                                    "company": {"allOf": [ref("FleetCompany")], "description": "Required for accountType fleet (company_required); ignored for driver."},
+                                    "fleetJoin": {"allOf": [ref("FleetJoinRequest")], "description": "Optional for accountType driver: join a fleet now (or later with POST /driver/fleet/join)."}},
+                                   ["firstName", "lastName", "dateOfBirth", "email", "country", "cityId", "language", "accountType", "termsAccepted"],
+                                   "v0.5.3: the details screen after the first sign-in. Allowed while accountStatus is pending or on_hold "
+                                   "(a resend replaces the details); active or suspended → 409 invalid_transition. Moves pending → on_hold.")
+S["FleetCodeCommand"] = obj(EV, ["expectedVersion"], "v0.5.3: POST /admin/fleets/{fleetId}/code.")
+S["FleetReviewCommand"] = obj(dict(EV, decision=s(enum=["approved", "rejected", "blocked"]), note=s(maxLength=1000)), ["expectedVersion", "decision"],
+                              "v0.5.3: approved makes the fleet code (first approval) and lets drivers join; blocked takes every linked driver offline and withdraws their offers.")
+S["ConfigDraftUpdate"] = obj(dict(EV, zoneId=ref("Id"), country=ref("CountryCode"), document={"oneOf": CONFIG_DOC_ONE_OF}),
+                             ["expectedVersion", "document"], "Exactly one of zoneId or country (v0.8.0). " + C["configDocs"]["scope"])
+S["ConfigPublishCommand"] = obj(dict(EV, zoneId=ref("Id"), country=ref("CountryCode"), note=s(maxLength=1000)), ["expectedVersion"], "Exactly one of zoneId or country (v0.8.0).")
+S["ApprovalDecision"] = obj({"note": s(maxLength=1000)})
+
+# ---------------------------------------------------------------- parameters / responses
+PARAMS = OrderedDict()
+def path_id(name, desc=None):
+    p = {"name": name, "in": "path", "required": True, "schema": ref("Id")}
+    if desc: p["description"] = desc
+    return p
+for nm in ["tripId", "offerId", "paymentId", "paymentMethodId", "placeId", "notificationId", "driverId", "riderId",
+           "vehicleId", "documentId", "approvalId", "fleetId", "invitationId", "incidentId", "payoutId", "ticketId", "errorId"]:
+    PARAMS[nm[0].upper() + nm[1:]] = path_id(nm)
+PARAMS["RideId"] = path_id("rideId", "Deprecated alias of tripId.")
+PARAMS["RatingFrom"] = {"name": "from", "in": "path", "required": True, "description": "v0.9.0: who gave the rating.", "schema": {"type": "string", "enum": ["rider", "driver"]}}
+PARAMS["ZoneId"] = path_id("zoneId")
+PARAMS["AdminId"] = path_id("adminId")
+PARAMS["ConfigDoc"] = {"name": "doc", "in": "path", "required": True, "schema": ref("ConfigDocName")}
+PARAMS["IdempotencyKey"] = {"name": "Idempotency-Key", "in": "header", "required": True,
+                            "description": "Required on every mutation. Bound to actor + route + body hash; the same key replays the committed response, a different body under the same key is 409 conflict.",
+                            "schema": {"type": "string", "minLength": 16, "maxLength": 128}}
+PARAMS["RequestId"] = {"name": "X-Request-Id", "in": "header", "required": False, "description": "Client request id, echoed by the server.",
+                       "schema": {"type": "string", "maxLength": 128}}
+PARAMS["ApiVersion"] = {"name": "X-Api-Version", "in": "header", "required": False, "schema": {"type": "string", "const": C["headers"]["X-Api-Version"]}}
+PARAMS["Cursor"] = {"name": "cursor", "in": "query", "required": False, "description": "Opaque cursor from a previous page's nextCursor.",
+                    "schema": {"type": "string", "maxLength": 512}}
+PARAMS["Limit"] = {"name": "limit", "in": "query", "required": False, "schema": {"type": "integer", "minimum": 1, "maximum": 200, "default": 50}}
+PARAMS["After"] = {"name": "after", "in": "query", "required": False, "description": "Replay events with sequence > after (resync cursor = TripProjection.sequence).",
+                   "schema": {"type": "integer", "minimum": 0}}
+PARAMS["LastEventId"] = {"name": "Last-Event-ID", "in": "header", "required": False,
+                         "description": "SSE reconnect: last sequence received (same meaning as `after`).", "schema": {"type": "string"}}
+PARAMS["ZoneIdQuery"] = {"name": "zoneId", "in": "query", "required": False, "description": "Defaults to the zone in the token / current location.", "schema": ref("Id")}
+PARAMS["ListZoneId"] = {"name": "zoneId", "in": "query", "required": False, "description": "v0.17.2: only this zone (inside the admin's zones; a zone outside them → 403 zone_out_of_scope).", "schema": ref("Id")}
+PARAMS["ListZoneIds"] = {"name": "zoneIds", "in": "query", "required": False, "description": "v0.17.2: only these zones, comma separated or repeated (at most 200; one outside the admin's zones → 403 zone_out_of_scope). Joined with zoneId.", "schema": {"type": "array", "items": ref("Id"), "maxItems": 200}, "style": "form", "explode": False}
+PARAMS["ListCountry"] = {"name": "country", "in": "query", "required": False, "description": "v0.17.2: only the zones of this country that the admin covers (with zoneId/zoneIds: only those of them in the country).", "schema": ref("CountryCode")}
+PARAMS["ZoneIdRequired"] = {"name": "zoneId", "in": "query", "required": True, "schema": ref("Id")}
+PARAMS["ConfigZoneId"] = {"name": "zoneId", "in": "query", "required": False, "description": "v0.8.0: the zone's own document; exactly one of zoneId or country.", "schema": ref("Id")}
+PARAMS["ConfigCountry"] = {"name": "country", "in": "query", "required": False, "description": "v0.8.0: the country's standard (v0.8.1: also of country_rules); exactly one of zoneId or country.", "schema": ref("CountryCode")}
+PARAMS["From"] = {"name": "from", "in": "query", "required": False, "schema": ref("Timestamp")}
+PARAMS["To"] = {"name": "to", "in": "query", "required": False, "schema": ref("Timestamp")}
+PARAMS["Q"] = {"name": "q", "in": "query", "required": False, "description": "Free-text search.", "schema": {"type": "string", "maxLength": 200}}
+def q(name, schema, desc=None, multi=False):
+    p = {"name": name, "in": "query", "required": False, "schema": arr(schema) if multi else schema}
+    if multi: p.update(style="form", explode=True)
+    if desc: p["description"] = desc
+    return p
+
+RESP = OrderedDict()
+HDR_REQ = {"X-Request-Id": {"description": "Echo of the request id (server-generated if absent).", "schema": {"type": "string"}}}
+def err(desc, schema="Error", headers=None):
+    r = {"description": desc, "headers": dict(HDR_REQ, **(headers or {})), "content": {"application/json": {"schema": ref(schema)}}}
+    return r
+RESP["BadRequest"] = err("invalid_request: malformed body, unknown enum, wrong reasonCode group, bad PIN.")
+RESP["Unauthenticated"] = err("unauthenticated: missing/expired bearer token.")
+RESP["Forbidden"] = err("forbidden: actor/scope/permission from the token does not allow this.")
+RESP["NotFound"] = err("not_found")
+RESP["Conflict"] = err("version_mismatch / invalid_transition (with projection) or conflict.", "ConflictError")
+RESP["RateLimited"] = err("rate_limited; obey Retry-After.", headers={"Retry-After": {"schema": {"type": "integer", "minimum": 0}}})
+RESP["Unavailable"] = err("unavailable; retry with the same Idempotency-Key.", headers={"Retry-After": {"schema": {"type": "integer", "minimum": 0}}})
+RESP["PendingApproval"] = {"description": "Accepted for two-person approval; nothing changed yet.", "headers": HDR_REQ,
+                           "content": {"application/json": {"schema": ref("PendingApproval")}}}
+
+# ---------------------------------------------------------------- paths
+PATHS = OrderedDict()
+TAGS = OrderedDict()
+
+def op(method, path, opId, summary, actors, tag, params=(), body=None, ok=(200, None), mutation=False,
+       transition=None, approval=False, deprecated=False, permission=None, desc=None, ok_desc=None, content=None,
+       body_type="application/json", permission_v050=None, read_only=False, ext=None):
+    TAGS.setdefault(tag, None)
+    o = OrderedDict()
+    o["operationId"] = opId
+    o["summary"] = summary
+    if desc: o["description"] = desc
+    o["tags"] = [tag]
+    if deprecated: o["deprecated"] = True
+    o["x-actor"] = list(actors)
+    if transition: o["x-transition"] = transition
+    if permission: o["x-permission"] = permission
+    if permission_v050: o["x-permission-v050"] = permission_v050
+    if read_only: o["x-read-only"] = True
+    for k, v in (ext or {}).items(): o[k] = v
+    ps = list(params)
+    if mutation: ps.append(pref("IdempotencyKey"))
+    ps += [pref("RequestId"), pref("ApiVersion")]
+    o["parameters"] = ps
+    if body:
+        o["requestBody"] = {"required": True, "content": {body_type: {"schema": ref(body)}}}
+    code, schema = ok
+    rs = OrderedDict()
+    if content is not None:
+        rs[str(code)] = {"description": ok_desc or "OK", "headers": HDR_REQ, "content": content}
+    elif schema is None:
+        rs[str(code)] = {"description": ok_desc or "No content", "headers": HDR_REQ}
+    else:
+        sch = schema if isinstance(schema, dict) else ref(schema)
+        rs[str(code)] = {"description": ok_desc or "OK", "headers": HDR_REQ, "content": {"application/json": {"schema": sch}}}
+    # v0.7.2 (owner 2026-10-28): one admin is enough everywhere, so no operation answers 202 pending_approval any more.
+    rs["400"] = rref("BadRequest"); rs["401"] = rref("Unauthenticated"); rs["403"] = rref("Forbidden"); rs["404"] = rref("NotFound")
+    if mutation: rs["409"] = rref("Conflict")
+    rs["429"] = rref("RateLimited"); rs["503"] = rref("Unavailable")
+    o["responses"] = rs
+    PATHS.setdefault(path, OrderedDict())[method] = o
+    return o
+
+def sse(desc, data_schema, json_page=None):
+    c = {"text/event-stream": {"schema": {"type": "string",
+                                          "description": desc + f" Each SSE `data:` line is one JSON {data_schema}; `id:` is the sequence; heartbeat comments every 15 s."},
+                               "x-sse-data": f"#/components/schemas/{data_schema}"}}
+    if json_page:
+        c["application/json"] = {"schema": ref(json_page)}
+    return c
+
+TP = "TripProjection"
+TID = [pref("TripId")]
+# Rule 25 split (2026-11-05): the path and schema sections now live in tools/openapi_parts/*.py, run here in name order
+# with this file's globals; a new section is a new part file. openapi.yaml is byte-identical to before the split.
+import glob as _glob, os as _os
+for _part in sorted(_glob.glob(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "openapi_parts", "*.py"))):
+    exec(compile(open(_part).read(), _part, "exec"), globals())
+
+
+def to_plain(x):
+    if isinstance(x, dict): return {k: to_plain(v) for k, v in x.items()}
+    if isinstance(x, list): return [to_plain(v) for v in x]
+    return x
+
+class D(yaml.SafeDumper):
+    def ignore_aliases(self, data): return True
+header = f"# Movera API v{C['version']} — generated from contract.json (+ CONTRACT.md §7). PROPOSED; no backend exists.\n"
+with open(OUT, "w") as f:
+    f.write(header)
+    yaml.dump(to_plain(doc), f, Dumper=D, sort_keys=False, allow_unicode=True, width=120)
+nops = sum(len(v) for v in PATHS.values())
+print(f"paths={len(PATHS)} operations={nops} schemas={len(S)}")

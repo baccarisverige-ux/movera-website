@@ -1,0 +1,162 @@
+{
+  "placeGym": "Gym",
+  "placeMall": "Mall",
+  "placeSchool": "School",
+  "placeAirport": "Airport",
+  "placeFamily": "Family",
+  "placeRestaurant": "Restaurant",
+  "placeOther": "Other",
+  "placeHome": "Home",
+  "placeSetHome": "Set Home",
+  "placeWork": "Work",
+  "placeSetWork": "Set Work",
+  "placeAdd": "Add",
+  "placeNew": "New place",
+  "spAddressNotFound": "We couldn’t find that address. Try a street name and city.",
+  "spWhereYouAreNotFound": "We couldn’t find where you are. Search for the address instead.",
+  "spNotSavedYet": "Not saved yet",
+  "spPickupLocation": "Pickup location",
+  "spSearchAddress": "Search address",
+  "spYourLastTrip": "Your last trip",
+  "spNoRecentTrips": "No recent trips yet",
+  "spNoRecentTripsBody": "Completed trips will appear here when real ride history is available.",
+  "spSearchResults": "Search results",
+  "spNoSearchResults": "No search results",
+  "spNoSuggestionsBody": "Suggestions aren’t available yet. Type a full address and press Search.",
+  "spFavorite": "Favorite",
+  "spNameAndLocation": "Add both a name and a location.",
+  "spReplaceQ": "Replace your saved {label}?",
+  "@spReplaceQ": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "spReplaceBody": "Your {label} address will change to {location}. To keep it, give this place another name.",
+  "@spReplaceBody": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "location": {
+        "type": "String"
+      }
+    }
+  },
+  "spReplaceConfirm": "Replace {label}",
+  "@spReplaceConfirm": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "spSaveFailed": "Couldn’t save this place. Try again.",
+  "spAddNewAddress": "Add new address",
+  "spEditSavedPlace": "Edit saved place",
+  "spName": "Name",
+  "spAddLocation": "Add location",
+  "spLoadFailed": "Couldn’t load your saved places. Try again.",
+  "spRemoveQ": "Remove {place}?",
+  "@spRemoveQ": {
+    "placeholders": {
+      "place": {
+        "type": "String"
+      }
+    }
+  },
+  "spRemoveFailed": "Couldn’t remove {place}. Try again.",
+  "@spRemoveFailed": {
+    "placeholders": {
+      "place": {
+        "type": "String"
+      }
+    }
+  },
+  "spTagline": "The driver will take you where you’re going",
+  "spAddHome": "Add Home",
+  "spAddWork": "Add Work",
+  "spAddSchool": "Add School",
+  "spAddGym": "Add Gym",
+  "spAddAnother": "Add another place",
+  "spEditPlace": "Edit {place}",
+  "@spEditPlace": {
+    "placeholders": {
+      "place": {
+        "type": "String"
+      }
+    }
+  },
+  "spDeletePlace": "Delete {place}",
+  "@spDeletePlace": {
+    "placeholders": {
+      "place": {
+        "type": "String"
+      }
+    }
+  },
+  "spLocationOff": "Location is turned off. Turn it on, or search for the address.",
+  "spLocationDeniedForever": "Location access is off for Movera. Allow it in Settings, or search for the address.",
+  "spWebLocationDeniedForever": "Location is blocked for this site. Allow it in your browser settings, or search for the address.",
+  "spLocationDenied": "Allow location access to use where you are, or search for the address.",
+  "spNoAddressHere": "We couldn’t find an address for where you are. Search for it instead.",
+  "spLocationUnavailable": "Location unavailable",
+  "spNoLocationSuggestions": "No location suggestions",
+  "spSuggestionsNotConnected": "Location suggestions aren’t connected in this build yet.",
+  "placesSaveAddress": "Save this address?",
+  "@placesSaveAddress": {
+    "description": "Title of the sheet that offers to save a recent address (saved-places design S3)."
+  },
+  "placesSavedAs": "Saved as {type}",
+  "@placesSavedAs": {
+    "description": "Confirmation after a type was chosen in the save sheet.",
+    "placeholders": {
+      "type": {
+        "type": "String"
+      }
+    }
+  },
+  "placesUndo": "Undo",
+  "@placesUndo": {
+    "description": "Undo the save just made in the save sheet."
+  },
+  "placesAskFixCategory": "Always choose a category for this place?",
+  "@placesAskFixCategory": {
+    "description": "Question after saving: fix one ride category for this place."
+  },
+  "placesNoThanks": "No thanks",
+  "@placesNoThanks": {
+    "description": "Declines fixing a category for the place."
+  },
+  "placesChangeCategory": "Change category",
+  "@placesChangeCategory": {
+    "description": "Link on Set pickup that goes back to the categories screen."
+  },
+  "placesCategoryNotHere": "{category} is not available here right now",
+  "@placesCategoryNotHere": {
+    "description": "The place’s fixed category is not offered here right now.",
+    "placeholders": {
+      "category": {
+        "type": "String"
+      }
+    }
+  },
+  "spQuickTagline": "Book faster to the places you go often",
+  "@spQuickTagline": {
+    "description": "Saved places v4 (owner 2026-11-27): the line under the Saved places title."
+  },
+  "spFavoritesHeader": "FAVOURITES",
+  "@spFavoritesHeader": {
+    "description": "Saved places v4: section over Home and Work, in capitals."
+  },
+  "spOtherPlacesHeader": "OTHER PLACES",
+  "@spOtherPlacesHeader": {
+    "description": "Saved places v4: section over the other saved places, in capitals."
+  },
+  "spSavePlace": "Save place",
+  "@spSavePlace": {
+    "description": "Saved places v4: the main button on Add / edit place."
+  },
+  "savedPlacesLimit": "You have reached the limit for saved places. Remove one to add another."
+}

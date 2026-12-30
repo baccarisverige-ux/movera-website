@@ -1,0 +1,74 @@
+{
+  "callFailed": "Call failed",
+  "@callFailed": {
+    "description": "v0.18.38 §62 in-app call screen (fix job 8)."
+  },
+  "callCalling": "Calling…",
+  "@callCalling": {
+    "description": "v0.18.38 §62 in-app call screen (fix job 8)."
+  },
+  "callConnecting": "Connecting…",
+  "@callConnecting": {
+    "description": "v0.18.38 §62 in-app call screen (fix job 8)."
+  },
+  "callConnected": "In call",
+  "@callConnected": {
+    "description": "v0.18.38 §62 in-app call screen (fix job 8)."
+  },
+  "callIncomingFromDriver": "Your driver is calling",
+  "@callIncomingFromDriver": {
+    "description": "v0.18.38 §62 in-app call screen (fix job 8)."
+  },
+  "callAnswer": "Answer",
+  "@callAnswer": {
+    "description": "v0.18.38 §62 in-app call screen (fix job 8)."
+  },
+  "callDecline": "Decline",
+  "@callDecline": {
+    "description": "v0.18.38 §62 in-app call screen (fix job 8)."
+  },
+  "callEnd": "End",
+  "@callEnd": {
+    "description": "v0.18.38 §62 in-app call screen (fix job 8)."
+  },
+  "callMute": "Mute",
+  "@callMute": {
+    "description": "v0.18.38 §62 in-app call screen (fix job 8)."
+  },
+  "callSpeaker": "Speaker",
+  "@callSpeaker": {
+    "description": "v0.18.38 §62 in-app call screen (fix job 8)."
+  },
+  "callEnded": "Call ended",
+  "@callEnded": {
+    "description": "v0.18.38 §62 in-app call screen (fix job 8)."
+  },
+  "chatHeaderLine": "Problem? Use Support or SOS",
+  "@chatHeaderLine": {
+    "description": "v0.18.56 §78 Q81: one line in the chat header; no report/block button."
+  },
+  "chatTranslate": "Translate to English",
+  "@chatTranslate": {
+    "description": "v0.18.56 §78: link under a message; the target is the rider's own app language (so each language names itself)."
+  },
+  "chatSeeOriginal": "See original",
+  "@chatSeeOriginal": {
+    "description": "v0.18.56 §78: link under a translated message, back to the text as written."
+  },
+  "chatTranslationComingSoon": "Translation coming soon",
+  "@chatTranslationComingSoon": {
+    "description": "v0.18.56 §78: the server has no translation provider yet (503 coming_soon)."
+  },
+  "chatTranslateFailed": "Couldn't translate this message",
+  "@chatTranslateFailed": {
+    "description": "v0.18.56 §78: any other translate failure."
+  },
+  "chatQuickReplies": "Quick replies",
+  "@chatQuickReplies": {
+    "description": "v0.18.56 §78: semantics label of the quick-reply chips row."
+  },
+  "callConnectFailedHint": "Couldn't connect. Check your network or use chat.",
+  "@callConnectFailedHint": {
+    "description": "v0.18.66 §87 (owner 2026-11-11 'Add hint'): under 'Call failed' when the call could not connect within the connect time limit (inAppCalls.texts.connectFailedHint)."
+  }
+}

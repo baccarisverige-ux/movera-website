@@ -1,0 +1,23 @@
+# gitleaks findings checked by hand (audit Phase 2, 2026-10-26) and accepted:
+# none is a credential. Fingerprint = file:rule:line (gitleaks `dir` mode).
+# test fixture: a made-up 16-hex fingerprint key
+test/auth/audit_fix_fresh_install_reset_test.dart:generic-api-key:51
+# test fixture: a SharedPreferences storage key name
+test/frontend/empty_loading_error_states_test.dart:generic-api-key:67
+# test fixtures: made-up idempotency keys (digit runs 0123456789)
+test/ride_complete/whole_star_rating_test.dart:generic-api-key:68
+# recorded test output: payment-intent ids from the in-process mock wallet (pi_…), not keys
+docs/audit-2026-10-21/raw/rider_audit_results.json:generic-api-key:11543
+# contract copy 0.18.209 (fixture of v0.18.208 map cars): made-up 12-hex item keys of nearby cars, not credentials
+contracts/fixtures/map_cars.json:generic-api-key:7
+contracts/fixtures/map_cars.json:generic-api-key:8
+contracts/fixtures/map_cars.json:generic-api-key:16
+contracts/fixtures/map_cars.json:generic-api-key:20
+contracts/fixtures/map_cars.json:generic-api-key:21
+contracts/fixtures/map_cars.json:generic-api-key:22
+contracts/fixtures/map_cars.json:generic-api-key:23
+contracts/fixtures/map_cars.json:generic-api-key:24
+contracts/fixtures/map_cars.json:generic-api-key:25
+# test/screenshots/lens_tab_bar_shots_test.dart (main #802, LENS-BAR): screenshot file names passed after a `key` GlobalKey argument, not credentials
+test/screenshots/lens_tab_bar_shots_test.dart:generic-api-key:139
+test/screenshots/lens_tab_bar_shots_test.dart:generic-api-key:141

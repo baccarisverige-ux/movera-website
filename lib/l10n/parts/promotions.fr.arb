@@ -1,0 +1,5 @@
+{
+  "ridePriceNowWas": "Maintenant {price}, au lieu de {oldPrice}",
+  "promotionOfferEnded": "Cette offre n'est plus disponible. Voici le nouveau prix.",
+  "promotionOfferMethod": "Cette offre n'est pas valable avec ce mode de paiement. Voici le nouveau prix."
+}

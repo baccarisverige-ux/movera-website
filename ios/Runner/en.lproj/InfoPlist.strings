@@ -1,0 +1,7 @@
+/* iOS permission prompts in English (rider-u6). Keep in step with Info.plist. */
+"NSLocationWhenInUseUsageDescription" = "Movera uses your location to set your pickup point, find nearby drivers and, if you choose to share it, show your driver where you are until pickup, also when your phone is locked.";
+"NSMicrophoneUsageDescription" = "Movera uses the microphone only when you choose to record audio during a ride.";
+/* rider-u114: the temporary precise location prompt (purpose key in Info.plist). */
+"PickupPrecision" = "Movera needs your precise location to set your pickup where you are, so your driver finds you.";
+/* v0.18.189 (contract.json#biometricSignIn.iosUsage): Face ID sign-in. */
+"NSFaceIDUsageDescription" = "Movera uses Face ID so you can sign in without an SMS code. Your face never leaves your phone.";

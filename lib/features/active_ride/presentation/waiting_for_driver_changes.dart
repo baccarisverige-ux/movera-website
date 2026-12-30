@@ -1,0 +1,337 @@
+part of 'waiting_for_driver.dart';
+
+extension _WaitingChanges on _WaitingForDriverState {
+  /// Before boarding on the server wire: re-reads the zone's
+  /// `routeChange.beforePickup` and says whether a destination or stop
+  /// change is refused now.
+  Future<bool> _routeChangeOffBeforePickup() async {
+    if (_isInTrip || !widget.routeChangeSupported || !_serverPickupMove) {
+      return false;
+    }
+    await _loadRouteChangeRules();
+    return mounted && !_isInTrip && !_changeBeforePickup;
+  }
+
+  void _showRouteBeforePickupOff() {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(context.l10n.g7RouteBeforePickupOff),
+          duration: const Duration(seconds: 5),
+        ),
+      );
+  }
+
+  /// v0.18.7 (Q5): from boarding on, the trip's `fare` (it already holds
+  /// the charged waiting) is the total the rider pays; before that the
+  /// booked (or changed) price.
+  ///
+  /// The trip's fare as the server counts it (cancel fees, route changes
+  /// and a new search count from it); the screen shows [_price].
+  double get _farePrice {
+    final fare = _tracking.fare;
+    if (_isInTrip && fare != null && fare.currency == widget.currency) {
+      return fare.major;
+    }
+    return _changedPrice ?? widget.price;
+  }
+
+  /// The price shown on this screen. PROMOTIONS price (0.18.213): before
+  /// boarding, what the rider pays: the fare less the trip's Movera
+  /// discount ([WaitingForDriver.moveraDiscountMinor]). From boarding on it
+  /// is the fare itself, as before: the pay-in-car amount there is Movera
+  /// credit batch 1's line (`TripProjection.moveraCredit`), never worked
+  /// out twice. Without a discount it is [_farePrice] in every phase.
+  ///
+  /// Plan job 3: a card ride has no pay-in-car line, so there the promotion
+  /// stays off to the end, as far as the server's numbers say so.
+  double get _price => TripDiscount.payMajor(
+    _farePrice,
+    _isInTrip ? _cardOffMinor : _discountMinor,
+    widget.currency,
+  );
+
+  /// [TripDiscount.cardOffOf] of the newest trip read.
+  int get _cardOffMinor => _tracking.cardOffMinor ?? widget.cardOffMinor;
+
+  /// v0.18.7 (item 4): the pickup moves on the server (`PATCH
+  /// /trips/{tripId}`) on the contract wire, where the demo's route
+  /// screen is not served.
+  bool get _serverPickupMove {
+    if (widget.pickupMove != null) return true;
+    // G7 live fix 2: the live screens (restore and the in-app booking) get
+    // no `realtime:` and use the app's transport, so read that one, not
+    // only the injected one.
+    final realtime = _realtime;
+    return realtime is ApiRideRealtime && realtime.contractWire;
+  }
+
+  /// The pickup as booked: the server measures a move from it. The
+  /// session keeps it per trip (a reopened screen may start from an
+  /// already moved pickup); this screen's first pickup otherwise.
+  GeoPoint get _bookedPickup {
+    final rideId = _rideId?.trim();
+    final session = AppScope.instance.ride;
+    session.observeBookedPickup(
+      rideId,
+      widget.pickupPosition.latitude,
+      widget.pickupPosition.longitude,
+    );
+    final booked = session.bookedPickupOf(rideId);
+    return booked == null
+        ? GeoPoint(
+            widget.pickupPosition.latitude,
+            widget.pickupPosition.longitude,
+          )
+        : GeoPoint(booked.lat, booked.lng);
+  }
+
+  Future<int> _maxPickupMoveFromConfig() async {
+    try {
+      final config = await AppScope.instance.riderConfig.forTrip(
+        currency: widget.currency,
+        pickupLat: _pickupPosition.latitude,
+        pickupLng: _pickupPosition.longitude,
+      );
+      if (config != null) return config.maxPickupMoveMeters;
+    } catch (_) {
+      // The contract default below.
+    }
+    return RiderAppConfig.defaultMaxPickupMoveAfterAcceptMeters;
+  }
+
+  /// The ride as the server knows it, for pricing a route change.
+  Future<RideSnapshot?> _currentRide() async {
+    final stored = await RouteChangeController.storedRide();
+    final rideId = _rideId;
+    if (stored != null && (rideId == null || stored.rideId == rideId)) {
+      return stored.copyWith(
+        status: _tracking.status,
+        pickupAddress: _pickupAddress,
+        pickupLat: _pickupPosition.latitude,
+        pickupLng: _pickupPosition.longitude,
+        destinationAddress: _destinationAddress,
+        destinationLat: _destinationPosition.latitude,
+        destinationLng: _destinationPosition.longitude,
+        stops: _stops,
+        price: _farePrice,
+        currency: widget.currency,
+        moveraDiscountMinor: _discountMinor,
+      );
+    }
+    if (rideId == null || rideId.trim().isEmpty) return null;
+    return RideSnapshot(
+      status: _tracking.status,
+      savedAt: DateTime.now(),
+      pickupAddress: _pickupAddress,
+      destinationAddress: _destinationAddress,
+      pickupLat: _pickupPosition.latitude,
+      pickupLng: _pickupPosition.longitude,
+      destinationLat: _destinationPosition.latitude,
+      destinationLng: _destinationPosition.longitude,
+      rideType: widget.rideType,
+      price: _farePrice,
+      moveraDiscountMinor: _discountMinor,
+      cardOffMinor: _cardOffMinor,
+      currency: widget.currency,
+      paymentMethod: _payment.label,
+      paymentMethodId: _payment.isBrand ? _payment.value : null,
+      rideId: rideId,
+      notes: widget.notes,
+      stops: _stops,
+      driver: _tracking.driver ?? widget.driver,
+      walletAmountMinor: widget.walletAmountMinor,
+    );
+  }
+
+  /// rider-u56: whether this screen's live feed is down. The polling
+  /// transport never errors the tracking stream on a failed poll; it marks
+  /// the shared connection failed and backs off, so that state counts too.
+  bool get _liveFeedDown =>
+      _tracking.connectionDegraded ||
+      (widget.realtime == null &&
+          AppScope.instance.realtime.state != RealtimeState.connected);
+
+  /// A driver app may stay quiet while the car stands still, so no new fix
+  /// comes in to measure the stop. While the trip is under way and the live
+  /// feed is up, check the long stop against the clock as well. With the
+  /// feed down (the rider's own phone offline) no fix can come, so time
+  /// without one says nothing about the car; the stop clock restarts when
+  /// the feed is back.
+  void _startRideCheckStillTimer(String rideId) {
+    _rideCheckStillTimer?.cancel();
+    if (!RideCheckController.tripMonitoring) return;
+    _rideCheckStillTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (!mounted) return;
+      if (_liveFeedDown) {
+        _liveFeedWasDown = true;
+        return;
+      }
+      if (_liveFeedWasDown) {
+        _liveFeedWasDown = false;
+        RideCheckController.shared.liveFeedResumed(rideId);
+        return;
+      }
+      if (!DriverEta.isInTrip(_tracking.status)) return;
+      RideCheckController.shared.checkStill(rideId);
+    });
+  }
+
+  List<RideCheckPlace> _rideCheckStops() => [
+    for (final stop in _stops)
+      RideCheckPlace(
+        label: stop.address,
+        point: GeoPoint(stop.latitude, stop.longitude),
+      ),
+  ];
+
+  void _feedRideCheck(RideStatus status) {
+    final rideId = _rideId?.trim();
+    if (rideId == null || rideId.isEmpty) return;
+    final rideCheck = RideCheckController.shared;
+    final driver = _tracking.driver ?? widget.driver;
+    rideCheck.updateTrip(
+      rideId,
+      (trip) => trip.copyWith(
+        status: status.name,
+        driverId: driver?.id,
+        driverName: driver?.hasFirstName == true
+            ? driver!.displayFirstName
+            : null,
+        driverPlate: driver?.plate,
+        driverVehicle: driver == null || driver.vehicleLabel.isEmpty
+            ? null
+            : driver.vehicleLabel,
+      ),
+    );
+    if (DriverEta.isInTrip(status) && !_autoShareAsked) {
+      // rider-u217: "Automatically share every ride".
+      _autoShareAsked = true;
+      // On movera-server it opens the Share trip sheet once (owner Q4).
+      unawaited(
+        SafetyController.shared.autoShareRide(
+          rideId,
+          openSheet: () async {
+            if (mounted) await showShareTripSheet(context, rideId: rideId);
+          },
+        ),
+      );
+    }
+    if (status.isCompletedSurface) {
+      // Share my trip: the trip is over, so its live link leaves the phone
+      // (the server ends it at drop-off; the sheet says "ended"). A booked
+      // ride's trip screen has no other end hook.
+      unawaited(SafetyController.dropShareForRideEnd(rideId));
+      _rideCheckTripEnded(rideId);
+      return;
+    }
+    if (!DriverEta.isInTrip(status)) return;
+    _rideCheckOnBoard = true;
+    final eta = _tracking.eta;
+    final lat = eta?.latitude;
+    final lng = eta?.longitude;
+    final at = eta?.locationAt;
+    if (lat == null || lng == null || at == null) return;
+    rideCheck.addSample(
+      rideId,
+      RideCheckSample(
+        point: GeoPoint(lat, lng),
+        at: at,
+        etaSeconds: eta?.seconds,
+      ),
+    );
+  }
+
+  /// The trip is over, completed or ended by the driver with the rider on
+  /// board: Ride check compares where it ended with the drop-off ("Finished
+  /// far from drop-off"). The end is the driver's last position on the
+  /// wire; without one (the live server sends none for an ended trip whose
+  /// driver already drove on) the rider's own phone says where the car
+  /// stopped. Never a saved old fix: that would be the pickup, a false
+  /// alarm on every trip.
+  void _rideCheckTripEnded(String rideId) {
+    if (_rideCheckEnded) return;
+    _rideCheckEnded = true;
+    final rideCheck = RideCheckController.shared;
+    final eta = _tracking.eta;
+    final lat = eta?.latitude;
+    final lng = eta?.longitude;
+    if (lat != null && lng != null) {
+      _rideCheckEnding = rideCheck.tripEnded(
+        rideId,
+        GeoPoint(lat, lng),
+        at: eta?.locationAt,
+      );
+      return;
+    }
+    _rideCheckEnding = rideCheck.tripEndedAt(rideId, _whereThePhoneIs);
+  }
+
+  /// The driver ended the trip on board. The "trip ended" sheet is a route
+  /// above this screen's card layer and Home has no layer, so a Ride check
+  /// that is open, or still being decided, is answered first.
+  Future<void> _awaitRideCheck(String rideId) async {
+    final pending = _rideCheckEnding;
+    if (pending != null) await pending;
+    final rideCheck = RideCheckController.shared;
+    if (!rideCheck.blocks(rideId)) return;
+    final answered = Completer<void>();
+    void listen() {
+      if (!rideCheck.blocks(rideId) && !answered.isCompleted) {
+        answered.complete();
+      }
+    }
+
+    rideCheck.addListener(listen);
+    try {
+      await answered.future;
+    } finally {
+      rideCheck.removeListener(listen);
+    }
+  }
+
+  List<double> _snaps(MediaQueryData media) {
+    final low = _collapsedSheet(media);
+    final mid = _minSheet(media);
+    final full = _maxSheet(media);
+    return [low, mid, if (full > mid + 24) full];
+  }
+
+  /// Room the map keeps clear at the bottom: the resting sheet, but never so
+  /// much that the route shrinks to a sliver when the sheet is fully up.
+  double _cameraClearance(MediaQueryData media) {
+    // The open driver sheet darkens the map, which then stays as it was.
+    return _mapStop(media);
+  }
+
+  /// Low stop: the handle and one compact row (ETA, driver, plate).
+  /// Until pickup the driver sheet has its own three ([_hereStops]).
+  double _collapsedSheet(MediaQueryData media) => _hereStops(media).closed;
+
+  /// Owner 2026-11-23: + the approved panel animation's slot (96 + 8 px)
+  /// at the top, so the driver card shows as before.
+  ///
+  /// Owner reference 2026-12-04: the middle stop is 60.2 % of the screen
+  /// and the top stop at most 86.8 % (as on SEARCH), never lower than the
+  /// approved panel (494 + inset).
+  double _minSheet(MediaQueryData media) => _hereStops(media).open;
+
+  /// L-SAFETY-SMALL-SCREEN: no stop is higher than 8 points under the
+  /// Safety Kit button, as on the searching screen (rider-u110); on a short
+  /// screen the panel body scrolls instead.
+  double _sheetCeiling(MediaQueryData media) =>
+      media.size.height - _safetyBottom(media) - 8;
+
+  /// The lower edge of the Safety Kit button: 48 points tall, taller only
+  /// with very large text.
+  double _safetyBottom(MediaQueryData media) =>
+      // The finer button: 40 to see, 48 to touch.
+      (media.padding.top +
+              5 +
+              2 * SafetyKitMapButton.fineEdge +
+              SafetyKitMapButton.fineHeight(media.textScaler))
+          .ceilToDouble();
+
+  double _maxSheet(MediaQueryData media) => _hereStops(media).full;
+}

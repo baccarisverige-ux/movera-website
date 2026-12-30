@@ -1,0 +1,20 @@
+{
+  "callFailed": "Samtalet misslyckades",
+  "callCalling": "Ringer…",
+  "callConnecting": "Ansluter…",
+  "callConnected": "I samtal",
+  "callIncomingFromDriver": "Din förare ringer",
+  "callAnswer": "Svara",
+  "callDecline": "Avvisa",
+  "callEnd": "Avsluta",
+  "callMute": "Ljud av",
+  "callSpeaker": "Högtalare",
+  "callEnded": "Samtalet avslutat",
+  "chatHeaderLine": "Problem? Använd Support eller SOS",
+  "chatTranslate": "Översätt till svenska",
+  "chatSeeOriginal": "Visa original",
+  "chatTranslationComingSoon": "Översättning kommer snart",
+  "chatTranslateFailed": "Kunde inte översätta meddelandet",
+  "chatQuickReplies": "Snabbsvar",
+  "callConnectFailedHint": "Kunde inte ansluta. Kontrollera nätverket eller använd chatten."
+}
