@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:movera_rider/website/document_scroll.dart';
 import 'package:movera_rider/website/landing_footer.dart';
 import 'package:movera_rider/website/landing_hero.dart';
@@ -23,12 +22,9 @@ class WebsiteLanding extends StatefulWidget {
 class _WebsiteLandingState extends State<WebsiteLanding> {
   bool _priceBar = false;
 
-  /// Owner 2026-12-30: the sticky top hides while scrolling down and comes
-  /// back on scrolling up or near the top.
-  bool _topBar = true;
-
-  /// Closer to the top than this, the sticky top always shows.
-  static const _topBarNearTop = 80.0;
+  /// Owner 2026-12-30 (new top): the top stays on screen; once the page
+  /// is scrolled it gets a soft shadow.
+  bool _scrolled = false;
 
   /// In the browser the document scrolls and the page follows it
   /// (see [DocumentScroll]); elsewhere the page scrolls itself.
@@ -39,10 +35,6 @@ class _WebsiteLandingState extends State<WebsiteLanding> {
   /// (both from the last layout).
   double _scale = 1;
   double _pageHeight = 0;
-  double _lastDocumentY = 0;
-
-  /// A document scroll smaller than this (CSS pixels) keeps the top as it is.
-  static const _directionSlop = 4.0;
 
   @override
   void initState() {
@@ -57,18 +49,13 @@ class _WebsiteLandingState extends State<WebsiteLanding> {
     super.dispose();
   }
 
-  void _apply(double pixels, {bool? down}) {
+  void _apply(double pixels) {
     final show = pixels >= LandingPriceBar.showAfter;
-    var top = _topBar;
-    if (pixels < _topBarNearTop) {
-      top = true;
-    } else if (down != null) {
-      top = !down;
-    }
-    if (show != _priceBar || top != _topBar) {
+    final scrolled = pixels > .5;
+    if (show != _priceBar || scrolled != _scrolled) {
       setState(() {
         _priceBar = show;
-        _topBar = top;
+        _scrolled = scrolled;
       });
     }
   }
@@ -78,17 +65,10 @@ class _WebsiteLandingState extends State<WebsiteLanding> {
     final position = _scroll.position;
     final target = (y / _scale).clamp(0.0, position.maxScrollExtent);
     if (target != position.pixels) _scroll.jumpTo(target);
-    final delta = y - _lastDocumentY;
-    bool? down;
-    if (delta.abs() >= _directionSlop) {
-      down = delta > 0;
-      _lastDocumentY = y;
-    }
-    _apply(y / _scale, down: down);
+    _apply(target);
   }
 
-  /// The document scrolls as far as the page can with the top hidden, so
-  /// its length stays the same while the top slides away and back.
+  /// The document scrolls exactly as far as the page can.
   void _updateDocumentRange(ScrollMetrics metrics) {
     if (!_document.active || _pageHeight <= 0) return;
     final content = metrics.maxScrollExtent + metrics.viewportDimension;
@@ -98,20 +78,7 @@ class _WebsiteLandingState extends State<WebsiteLanding> {
   bool _onScroll(ScrollNotification n) {
     if (n.depth != 0) return false;
     _updateDocumentRange(n.metrics);
-    if (_document.active) {
-      // The document scroll handler decides the top; this keeps the price
-      // bar right when the page moves for any other reason.
-      _apply(n.metrics.pixels);
-      return false;
-    }
-    bool? down;
-    if (n is UserScrollNotification) {
-      // Only the visitor's own scrolling: the viewport grows as the top
-      // hides, and a clamp at the end must not bring it back.
-      if (n.direction == ScrollDirection.reverse) down = true;
-      if (n.direction == ScrollDirection.forward) down = false;
-    }
-    _apply(n.metrics.pixels, down: down);
+    _apply(n.metrics.pixels);
     return false;
   }
 
@@ -132,62 +99,56 @@ class _WebsiteLandingState extends State<WebsiteLanding> {
   @override
   Widget build(BuildContext context) {
     final onBook = widget.onBook;
-    final page = Column(
+    // The page scrolls under the top, which stays on screen.
+    final page = Stack(
       children: [
-        ClipRect(
-          child: AnimatedAlign(
-            alignment: Alignment.bottomCenter,
-            heightFactor: _topBar ? 1 : 0,
-            duration: const Duration(milliseconds: 250),
-            curve: Curves.easeOut,
-            child: LandingTopBar(onBook: onBook),
-          ),
-        ),
-        Expanded(
-          // The design page shows no scrollbar of its own.
-          child: Stack(
-            children: [
-              NotificationListener<ScrollMetricsNotification>(
-                onNotification: _onMetrics,
-                child: NotificationListener<ScrollNotification>(
-                  onNotification: _onScroll,
-                  child: ScrollConfiguration(
-                    behavior: ScrollConfiguration.of(
-                      context,
-                    ).copyWith(scrollbars: false),
-                    child: SingleChildScrollView(
-                      controller: _scroll,
-                      // In the browser the document takes the swipes and the
-                      // wheel; the page only follows it.
-                      physics: _document.active
-                          ? const NeverScrollableScrollPhysics()
-                          : null,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          LandingHero(onBook: onBook),
-                          LandingBooking(onBook: onBook),
-                          const LandingIntro(),
-                          const WidePicture(Pics.phones),
-                          const SizedBox(height: 28),
-                          LandingDarkCard(onBook: onBook),
-                          const SizedBox(height: 40),
-                          const LandingPictures(),
-                          const LandingFooter(),
-                        ],
-                      ),
-                    ),
+        Positioned.fill(
+          child: NotificationListener<ScrollMetricsNotification>(
+            onNotification: _onMetrics,
+            child: NotificationListener<ScrollNotification>(
+              onNotification: _onScroll,
+              child: ScrollConfiguration(
+                behavior: ScrollConfiguration.of(
+                  context,
+                ).copyWith(scrollbars: false),
+                child: SingleChildScrollView(
+                  controller: _scroll,
+                  // In the browser the document takes the swipes and the
+                  // wheel; the page only follows it.
+                  physics: _document.active
+                      ? const NeverScrollableScrollPhysics()
+                      : null,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const SizedBox(height: LandingTopBar.height),
+                      LandingHero(onBook: onBook),
+                      LandingBooking(onBook: onBook),
+                      const LandingIntro(),
+                      const WidePicture(Pics.phones),
+                      const SizedBox(height: 28),
+                      LandingDarkCard(onBook: onBook),
+                      const SizedBox(height: 40),
+                      const LandingPictures(),
+                      const LandingFooter(),
+                    ],
                   ),
                 ),
               ),
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                child: LandingPriceBar(visible: _priceBar, onBook: onBook),
-              ),
-            ],
+            ),
           ),
+        ),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: LandingPriceBar(visible: _priceBar, onBook: onBook),
+        ),
+        Positioned(
+          left: 0,
+          right: 0,
+          top: 0,
+          child: LandingTopBar(onBook: onBook, scrolled: _scrolled),
         ),
       ],
     );

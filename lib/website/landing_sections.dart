@@ -3,112 +3,167 @@ import 'dart:ui' as ui;
 import 'package:flutter/widgets.dart';
 import 'package:movera_rider/website/landing_style.dart';
 
-/// The sticky top: logo bar, the three points and "Ladda ner appen".
+/// The top (owner 2026-12-30, design/topbar/owner-topbar-ai.png): the logo
+/// row with language and "Meny", a thin line, and the "Ladda ner appen"
+/// row. It stays on screen while the page scrolls under it, with a soft
+/// shadow once the page is scrolled ([scrolled]).
 class LandingTopBar extends StatelessWidget {
-  const LandingTopBar({super.key, required this.onBook});
+  const LandingTopBar({super.key, required this.onBook, this.scrolled = false});
 
   final VoidCallback onBook;
+  final bool scrolled;
+
+  static const _logoRow = 68.0;
+  static const _line = 1.0;
+  static const _appRow = 44.0;
+
+  /// The whole top's height; the page starts below it.
+  static const height = _logoRow + _line + _appRow;
+
+  static const _lineColor = Color(0xFFE3E6EC);
+  static const _grey = Color(0xFF64748B);
 
   @override
   Widget build(BuildContext context) {
-    final bullet = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      child: Text(
-        '•',
-        style: inter(9, weight: FontWeight.w700, height: 14 / 9),
-      ),
-    );
-    final point = inter(11, weight: FontWeight.w500, height: 14 / 11);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Container(
-          height: 64,
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          decoration: const BoxDecoration(
-            color: Lc.white,
-            border: Border(bottom: BorderSide(color: Color(0xFFE5E7EB))),
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 200),
+      height: height,
+      decoration: BoxDecoration(
+        color: Lc.white,
+        boxShadow: [
+          BoxShadow(
+            color: Color(scrolled ? 0x1A0B1220 : 0x000B1220),
+            offset: const Offset(0, 6),
+            blurRadius: 18,
           ),
-          child: Row(
-            children: [
-              Text(
-                'Movera',
-                style: inter(22, weight: FontWeight.w800, letterSpacing: -.5),
-              ),
-              const Spacer(),
-              Text('SV', style: inter(15, weight: FontWeight.w500)),
-              const SizedBox(width: 6),
-              svgIcon(Icons24.chevron, 12),
-              const SizedBox(width: 26),
-              SizedBox(
-                width: 22,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (var i = 0; i < 3; i++) ...[
-                      if (i > 0) const SizedBox(height: 5),
-                      Container(
-                        height: 2,
-                        decoration: const BoxDecoration(
-                          color: Lc.navy,
-                          borderRadius: BorderRadius.all(Radius.circular(2)),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            height: _logoRow,
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Row(
+              children: [
+                Text(
+                  'Movera',
+                  style: inter(22, weight: FontWeight.w800, letterSpacing: -.5),
+                ),
+                const Spacer(),
+                const _SwedishFlag(),
+                const SizedBox(width: 8),
+                Text('SV', style: inter(16, weight: FontWeight.w500)),
+                const SizedBox(width: 22),
+                Container(
+                  height: 32,
+                  padding: const EdgeInsets.only(left: 11, right: 12),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: _lineColor, width: 1.2),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('Meny', style: inter(15, weight: FontWeight.w500)),
+                      const SizedBox(width: 9),
+                      SizedBox(
+                        width: 13,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            for (var i = 0; i < 2; i++) ...[
+                              if (i > 0) const SizedBox(height: 5),
+                              Container(
+                                height: 1.4,
+                                decoration: const BoxDecoration(
+                                  color: Lc.navy,
+                                  borderRadius: BorderRadius.all(
+                                    Radius.circular(1),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
                       ),
                     ],
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-        Container(
-          color: const Color(0xFFF5F7FA),
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text('Snabb hämtning', style: point),
-              bullet,
-              Text('Trygg avlämning', style: point),
-              bullet,
-              Text('Pris innan du bokar', style: point),
-            ],
-          ),
-        ),
-        LandingTap(
-          label: 'Ladda ner appen',
-          onTap: onBook,
-          // Owner 2026-12-30: one thin line, 40 px.
-          child: Container(
-            height: 40,
-            color: Lc.green,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                svgIcon(Icons24.download, 14),
-                const SizedBox(width: 6),
-                Text(
-                  'Ladda ner appen',
-                  style: inter(13, weight: FontWeight.w600, color: Lc.white),
-                ),
-                Container(
-                  width: 1,
-                  height: 14,
-                  margin: const EdgeInsets.symmetric(horizontal: 10),
-                  color: const Color(0x54FFFFFF),
-                ),
-                Text(
-                  'Finns för iPhone och Android',
-                  style: inter(11.5, color: const Color(0xCCFFFFFF)),
+                  ),
                 ),
               ],
             ),
           ),
-        ),
-      ],
+          const ColoredBox(
+            color: _lineColor,
+            child: SizedBox(height: _line),
+          ),
+          LandingTap(
+            label: 'Ladda ner appen',
+            onTap: onBook,
+            child: SizedBox(
+              height: _appRow,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  svgIcon(Icons24.downloadGreen, 15),
+                  const SizedBox(width: 9),
+                  Text(
+                    'Ladda ner appen',
+                    style: inter(14, weight: FontWeight.w500),
+                  ),
+                  Container(
+                    width: 1,
+                    height: 17,
+                    margin: const EdgeInsets.symmetric(horizontal: 13),
+                    color: _lineColor,
+                  ),
+                  Text(
+                    'App Store · Google Play',
+                    style: inter(13.5, color: _grey),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
+}
+
+/// The Swedish flag, drawn (blue with the yellow Nordic cross).
+class _SwedishFlag extends StatelessWidget {
+  const _SwedishFlag();
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(2.5),
+    child: const SizedBox(
+      width: 21,
+      height: 14,
+      child: ColoredBox(
+        color: Color(0xFF006AA7),
+        child: Stack(
+          children: [
+            Positioned(
+              left: 6.5,
+              top: 0,
+              bottom: 0,
+              width: 2.8,
+              child: ColoredBox(color: Color(0xFFFECC00)),
+            ),
+            Positioned(
+              left: 0,
+              right: 0,
+              top: 5.6,
+              height: 2.8,
+              child: ColoredBox(color: Color(0xFFFECC00)),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 /// "BOKA DIN RESA": the two address rows and "Se priser".
