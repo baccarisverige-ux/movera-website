@@ -1,0 +1,113 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0}
+body{font-family:Inter,sans-serif;background:#fff;color:#0B1220;width:390px;-webkit-font-smoothing:antialiased}
+.top{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;height:64px;padding:0 18px 0 22px;background:#ffffffee;backdrop-filter:blur(8px);border-bottom:1px solid #F0F2F5}
+.logo{font-weight:700;font-size:21px;letter-spacing:-.5px}
+.right{display:flex;gap:14px;align-items:center;font-size:14px;font-weight:500}
+.lg{display:flex;gap:6px;align-items:center}
+.dl{display:flex;align-items:center;gap:6px;height:36px;padding:0 14px;border-radius:999px;background:#3573D5;color:#fff;font-weight:600;font-size:13px}
+.bur{width:20px;height:9px;border-top:1.6px solid #0B1220;border-bottom:1.6px solid #0B1220}
+.bar{position:sticky;top:92px;z-index:4;height:48px;background:#15803D;color:#fff;display:flex;align-items:center;justify-content:center;gap:10px;font-weight:600;font-size:15px}
+.bar span{display:flex;flex-direction:column;align-items:center;line-height:1.15}.bar small{font-size:10.5px;font-weight:500;opacity:.85;margin-top:2px}
+.bar{height:54px}
+.pts{display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:16px;font-size:13px;font-weight:600;color:#0B1220}.pts span{display:flex;align-items:center;gap:6px}.pts i{font-style:normal;width:18px;height:18px;border-radius:50%;background:#15803D;color:#fff;font-size:10px;display:grid;place-items:center}
+.pts2{display:flex;justify-content:center;gap:12px;padding:7px 0;font-size:10.5px;font-weight:600;color:#334155;background:#fff;position:sticky;top:64px;z-index:4}.pts2 span{display:flex;align-items:center;gap:4px}.pts2 i{font-style:normal;color:#15803D;font-weight:800}
+.map{position:relative;height:640px;overflow:hidden;background:#F3F6F9}
+.veil{position:absolute;left:0;right:0;top:0;height:360px;background:linear-gradient(#fff 0,#fff 60%,#ffffff00)}
+.ttl{position:absolute;left:24px;right:24px;top:30px}
+h1{font-family:Caladea,serif;font-weight:400;font-size:52px;line-height:1.03;letter-spacing:-.6px}
+.sub{margin-top:14px;font-size:15.5px;line-height:1.5;color:#4B5565;max-width:300px}
+.web{position:absolute;left:22px;right:22px;bottom:26px;height:56px;border-radius:999px;background:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 8px 0 24px;font-weight:600;font-size:16px;box-shadow:0 10px 30px #0B122026}
+.go{width:42px;height:42px;border-radius:50%;background:#15803D;display:grid;place-items:center}
+.note{text-align:center;font-size:12.5px;color:#7A8394;padding:18px 0 30px}
+
+.top{height:64px!important;border-bottom:1px solid #E5E7EB!important;background:#fff!important;padding:0 20px!important}
+.logo{font-weight:800!important;font-size:22px!important;letter-spacing:-.5px}.logo span{color:inherit!important}
+.right{display:flex;align-items:center;gap:26px}.lg{display:flex;align-items:center;gap:6px;font-size:15px;font-weight:500;color:#0B1220}
+.bur{display:flex;flex-direction:column;gap:5px;width:22px;border:0!important;height:auto!important}.bur i{display:block;height:2px;background:#0B1220;border-radius:2px}
+.pts2{position:sticky;top:64px;z-index:4;background:#F5F7FA!important;text-align:center;font-size:11px!important;font-weight:500!important;color:#0B1220!important;padding:12px 0!important;display:block!important}
+.pts2 b{margin:0 8px;font-size:9px}
+.bar{position:sticky!important;top:104px!important;height:58px!important;background:#15803D!important;display:flex!important;flex-direction:column;align-items:center;justify-content:center!important;gap:2px!important}
+.bar .t{display:flex!important;flex-direction:row!important;align-items:center;gap:8px;font-size:15px;font-weight:700}.bar .s{font-size:11px;opacity:.85;font-weight:400}
+.bk{padding:44px 20px 56px;text-align:left}.bk h2{font-family:Caladea,serif;font-weight:400;font-size:36px;letter-spacing:-.4px;margin-bottom:22px}
+.bkf{width:auto;display:flex;align-items:center;gap:14px;background:#F5F7FA;border-radius:14px;height:56px;padding:0 16px}
+.bkf input{flex:1;border:0;background:transparent;font:500 15px Inter,sans-serif;color:#0B1220;outline:0}.bkf input::placeholder{color:#6B7280}
+.bkd{flex:none;width:10px;height:10px;border-radius:50%;background:#0B1220}.sq{flex:none;width:10px;height:10px;background:#0B1220}
+.bkl{width:2px;height:10px;background:#CBD5E1;margin:0 0 0 20px}
+.now{display:flex;align-items:center;gap:5px;font-size:13px;font-weight:600;background:#fff;border-radius:999px;padding:6px 10px}
+.bkb{margin-top:16px;width:100%;height:56px;border-radius:14px;background:#0B1220;color:#fff;display:grid;place-items:center;font-weight:600;font-size:16px}
+.bk{padding:56px 22px 70px!important}.ov{color:#15803D;font-size:12px;letter-spacing:1.6px;font-weight:500;margin-bottom:10px}
+.bk h2{margin-bottom:26px!important}
+.rw{position:relative;display:flex;align-items:center;height:58px;padding-left:28px}.rw .tx{flex:1;font-size:15px;color:#0B1220;border-bottom:1px solid #E2E5EA;height:58px;display:flex;align-items:center;padding-right:70px}
+.rw .nu{position:absolute;right:4px;font-size:15px;display:flex;align-items:center;gap:8px}
+.g1{position:absolute;left:2px;width:8px;height:8px;border-radius:50%;background:#15803D}.g2{position:absolute;left:2px;width:8px;height:8px;background:#0B1220}
+.rw:first-of-type:after{content:"";position:absolute;left:5.5px;top:36px;height:36px;border-left:1px dotted #9CA3AF}
+.bkb{margin-top:40px!important;height:50px!important;border-radius:8px!important;display:flex!important;align-items:center;justify-content:space-between;padding:0 18px 0 0;font-size:15px!important;font-weight:500!important}.bkb span{flex:1;text-align:center;padding-left:18px}
+.g1i{position:absolute;left:-1px}.cn{position:absolute;left:5.6px;top:40px;height:36px;width:1.2px;border-radius:2px;background:linear-gradient(#B8C0CA,#D5DAE0)}.g1{box-shadow:0 0 0 0 rgba(21,128,61,.45);animation:gp 4s ease-in-out infinite}@keyframes gp{0%{box-shadow:0 0 0 0 rgba(21,128,61,.45)}70%{box-shadow:0 0 0 9px rgba(21,128,61,0)}100%{box-shadow:0 0 0 0 rgba(21,128,61,0)}}.cs{padding:20px 22px 70px}.ch{font-family:Caladea,serif;font-weight:400;font-size:34px;margin:0 0 24px}
+.cg{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}.cat{background:#fff;border:1px solid #ECEEF1;border-radius:18px;height:104px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:10px;background:#F5F6F8!important;border:0!important;box-shadow:none!important;box-shadow:0 6px 18px rgba(11,18,32,.04)}
+.cat img{height:40px;max-width:84px;align-self:center;width:100%;object-fit:contain;object-position:center}.cat span{font-size:13px;font-weight:600;color:#0B1220}
+.cat img[src="movera_c.png"],.cat img[src="courier_c.png"]{height:30px;max-width:62px;margin:5px 0}.cg{justify-content:center;grid-template-columns:repeat(3,78px)!important;gap:16px!important}.cat{height:73px!important;gap:5px!important;padding:6px!important;border-radius:14px!important}.cat img{height:30px!important;max-width:60px!important;margin:0!important}.cat img[src="movera_c.png"],.cat img[src="courier_c.png"]{height:22px!important;max-width:48px!important;margin:4px 0!important}.cat span{font-size:11.3px!important}.tj{padding:10px 18px 40px}.tc{background:#07140D;border-radius:24px;padding:30px 24px 0;overflow:hidden;height:500px;position:relative}
+.tc h3{color:#fff;font-size:24px;font-weight:700;margin:0 0 10px}.tc p{color:#A7B5AD;font-size:15.5px;line-height:1.45;margin:0 0 20px}
+.kb{display:inline-block;background:#15803D;color:#fff;font-weight:600;font-size:16px;padding:14px 26px;border-radius:14px}
+.ph{position:absolute;left:44px;right:44px;top:228px;height:330px;border:5px solid #15803D;border-bottom:0;border-radius:40px 40px 0 0;background:#111;padding:6px 6px 0}
+.scr{background:#fff;border-radius:32px 32px 0 0;height:100%;overflow:hidden}.st{padding:10px 20px;font-size:12px}
+.sh{background:#fff;border-radius:18px 18px 0 0;height:100%;padding:8px 12px}.gr{width:36px;height:4px;border-radius:2px;background:#D5D9DE;margin:0 auto 10px}
+.ttl{font-weight:700;font-size:15px;margin:0 0 8px}.rr{display:flex;align-items:center;gap:10px;padding:9px 8px;border-radius:12px;border:1.5px solid transparent}
+.rr.sel{border-color:#15803D}.rr img{width:56px;height:30px;object-fit:contain}.ri b{display:block;font-size:13.5px}.ri small{font-size:11px;color:#6B7280}
+.ph.p1{left:auto;right:14px;width:160px;top:240px;height:320px;border-radius:30px 30px 0 0;border-width:4px}.ph.p2{left:14px;right:auto;width:160px;top:240px;height:320px;border-radius:30px 30px 0 0;border-width:4px}.ph .scr{border-radius:24px 24px 0 0}
+body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+.bk{padding:64px 22px 64px!important}
+.tj{padding:8px 22px 56px!important}.tc{border-radius:28px!important;box-shadow:0 20px 50px rgba(7,20,13,.18)}
+.tc h3{letter-spacing:-.4px}.kb{border-radius:12px!important;padding:13px 24px!important;font-size:15px!important}
+.ph{box-shadow:0 18px 40px rgba(0,0,0,.35)}
+img[src="boxes_ai.png"]{width:calc(100% + 0px)!important;margin:0 0 56px!important}
+.bkb{border-radius:12px!important}
+.pre{padding:40px 24px 40px;text-align:center}.ph2{font-family:Inter,sans-serif;font-weight:800;font-size:36px;line-height:1.08;margin:0 0 18px;letter-spacing:-1.4px;color:#0B1220}.pp{font-size:16.5px;line-height:1.5;color:#5B6470;margin:0 auto;max-width:330px;font-weight:500}</style><style>.dk{background:rgb(11,15,14);overflow:hidden;margin:0 12px;border-radius:30px}
+.ft{background:rgb(10,23,15);color:#fff;padding:20px 24px 44px;font-family:Inter,sans-serif}
+.fl{font-weight:800;font-size:30px;letter-spacing:-1px}.ftag{color:#8FA398;font-size:14.5px;margin:6px 0 26px}
+.hc{display:inline-flex;gap:8px;align-items:center;font-size:15px;font-weight:600;color:#fff;padding:12px 18px;border:1px solid #23392C;border-radius:999px}.hc span{color:#22A355}
+.fg{display:grid;grid-template-columns:1fr 1fr;gap:30px 20px;margin-top:38px}
+.fh{font-size:11.5px;letter-spacing:1.6px;text-transform:uppercase;color:#22A355;font-weight:600;margin-bottom:14px}
+.fc a{display:block;color:#DCE6E0;font-size:15px;line-height:1;padding:8px 0;font-weight:400}
+.fln{height:1px;background:#1D3226;margin:34px 0}
+.sr{display:flex;gap:12px}.so{width:42px;height:42px;border-radius:50%;border:1px solid #23392C;display:grid;place-items:center}
+.pr{display:flex;gap:10px;margin:22px 0}.pl{display:inline-flex;align-items:center;gap:8px;font-size:14px;color:#E8EFEA;padding:10px 16px;border-radius:999px;background:#10251A}
+.stb{display:flex;gap:10px}.sb{flex:1;display:flex;align-items:center;gap:10px;border:1px solid #2C4537;border-radius:12px;padding:9px 14px;font-weight:600;font-size:15px}.sb small{display:block;font-size:10px;font-weight:400;color:#A9B8AF}
+.fb{display:flex;flex-direction:column;gap:14px;font-size:13px;color:#7F9488}.fbl{display:flex;gap:20px}.fbl a{color:#7F9488}</style><style>.hw{position:relative}.hw i{position:absolute;width:2.15%;aspect-ratio:1;margin:-1.1% 0 0 -1.1%;border-radius:50%;background:#9AA1AB;animation:ty 1.2s ease-in-out infinite}@keyframes ty{0%,60%,100%{transform:translateY(0);opacity:.45}30%{transform:translateY(-35%);opacity:1}}</style><style>.stk{position:sticky;top:0;z-index:6}.stk .top,.stk .pts2,.stk .bar{position:relative!important;top:0!important}</style><style>.mvq{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:30px 22px 10px}.mvt{display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px}.mvi svg{display:block;width:22px;height:22px}.mvi{width:52px;height:52px;border-radius:50%;background:#DCFCE7;display:grid;place-items:center}.mvx{font-size:13px;font-weight:600;color:#0B1220;line-height:1.3}</style></head><body>
+<div class="stk"><div class="top"><div class="logo">Movera</div><div class="right"><span class="lg">SV <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="2.4"><path d="M6 9l6 6 6-6"/></svg></span><span class="bur"><i></i><i></i><i></i></span></div></div><div class="pts2">Snabb hämtning<b>•</b>Trygg avlämning<b>•</b>Pris innan du bokar</div><div class="bar"><span class="t"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><path d="M12 4v11M7 10l5 5 5-5M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3"/></svg>Ladda ner appen</span><span class="s">Finns för iPhone och Android</span></div></div><div class="map"><svg viewBox="0 0 896 1148" width="390" height="500" style="position:absolute;left:0;top:90px"><defs><filter id="gl" x="-2" y="-2" width="5" height="5"><feGaussianBlur stdDeviation="14"/></filter></defs>
+<image href="newmap_soft.png" width="896" height="1148"/>
+<path id="rt" d="M184,951 L190,951 L196,952 L202,953 L213,954 L225,954 L237,955 L249,956 L261,956 L273,955 L285,954 L297,952 L309,949 L321,946 L332,941 L343,936 L354,931 L366,927 L376,921 L389,907 L400,893 L410,878 L418,862 L423,845 L426,826 L429,807 L427,795 L426,783 L426,771 L427,759 L430,747 L433,735 L438,725 L445,715 L451,706 L456,696 L462,687 L464,679 L466,672 L465,662 L462,652 L462,642 L462,634 L465,627 L470,618 L477,612 L486,606 L498,603 L508,599 L518,595 L528,592 L540,590 L549,590 L558,590 L567,592 L576,595 L586,599 L595,603 L605,608 L615,613 L625,619 L635,625 L642,633 L650,641 L656,646 L659,650 L662,653 L663,657" fill="none" stroke="#3573D5" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<g><animateMotion dur="25s" repeatCount="indefinite" rotate="auto" keyPoints="0.5;1" keyTimes="0;1" calcMode="linear"><mpath href="#rt"/></animateMotion>
+<circle r="34" fill="#22C55E" opacity=".45" filter="url(#gl)"><animate attributeName="r" values="26;40;26" dur="1.6s" repeatCount="indefinite"/><animate attributeName="opacity" values=".55;.25;.55" dur="1.6s" repeatCount="indefinite"/></circle>
+<image href="car_ai.png" width="30" height="65" x="-15" y="-32.5" transform="rotate(90)"/></g></svg><div class="veil"></div>
+<div class="ttl"><h1>Din resa.<br>Nu eller senare.</h1><p class="sub">Åk direkt eller boka i förväg. Du ser priset innan du bokar.</p></div>
+<div class="sm" style="position:absolute;left:14px;top:450px;z-index:3;background:#fff;border-radius:999px;padding:5px 10px;font-size:11px;font-weight:600;box-shadow:0 3px 10px #0002;display:flex;gap:6px;align-items:center"><i style="width:6px;height:6px;border-radius:50%;background:#3573D5"></i>Hämtning 07:30</div><div class="web">Boka på webben<span class="go"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></div></div>
+
+<section class="bk"><div class="ov">BOKA DIN RESA</div><h2>Åk vart du vill</h2>
+<div class="rw"><span class="cn"></span><span class="g1"></span><span class="tx">Nuvarande plats</span><span class="nu"><svg width="18" height="18" viewBox="0 0 24 24" fill="#15803D"><path d="M21 3L3 10.5l7.5 3 3 7.5z"/></svg></span></div>
+<div class="rw"><span class="g2"></span><span class="tx" style="color:#6B7280">Vart vill du åka?</span></div>
+<div class="bkb"><span>Se priser</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M4 12h16M14 6l6 6-6 6"/></svg></div></section><section class="pre"><h2 class="ph2">Från bokning till framme.</h2><p class="pp">Välj din resa, se priset och bekräfta. Vi hittar en förare nära dig, och du följer bilen hela vägen.</p></section><img src="phones_ai.png" style="display:block;width:100%;margin:0">
+<div style="height:28px"></div><div class="dk">
+<div style="position:relative"><img src="about_nophone.png" style="display:block;width:100%"><div style="background:rgb(25,129,63);text-align:center;padding:10px 0 0"><img src="phone_new.png" style="width:62%;filter:drop-shadow(0 30px 40px rgba(0,0,0,.35))"></div></div>
+<div style="height:320px;background:linear-gradient(rgb(25, 129, 63) 0%,rgb(25, 126, 62) 10%,rgb(23, 118, 58) 20%,rgb(22, 106, 53) 30%,rgb(19, 91, 46) 40%,rgb(17, 76, 39) 50%,rgb(15, 60, 32) 60%,rgb(12, 45, 25) 70%,rgb(11, 33, 20) 80%,rgb(9, 25, 16) 90%,rgb(9, 22, 15) 100%)"></div>
+<div style="position:relative"><img src="plan_ai5.png" style="display:block;width:100%"><div style="position:absolute;left:0;right:0;top:0;height:80px;background:linear-gradient(rgb(9,22,15),rgba(9,22,15,0))"></div><div style="position:absolute;left:0;right:0;bottom:0;height:140px;background:linear-gradient(rgba(9,22,15,0),rgb(9,22,15))"></div></div>
+<div style="height:70px;background:linear-gradient(rgb(9,22,15),rgb(11,15,14))"></div>
+<div style="padding:10px 22px 0"><img src="dl_photo.png" style="display:block;width:100%;border-radius:24px;box-shadow:0 24px 50px rgba(0,0,0,.45)"></div>
+<div style="padding:18px 0 34px;text-align:center"><img src="dl_low.png" style="display:inline-block;width:86%"></div>
+</div>
+<div style="height:40px"></div>
+<img src="boxes_c.png" style="display:block;width:100%;margin:0"><img src="points_s.png" style="display:block;width:96%;margin:64px auto 0">
+<div style="position:relative"><img src="foot_top.png" style="display:block;width:100%"><div style="position:absolute;left:0;right:0;top:0;height:80px;background:linear-gradient(#fff,rgba(255,255,255,0))"></div><div style="position:absolute;left:0;right:0;bottom:0;height:80px;background:linear-gradient(rgba(255,255,255,0),#fff)"></div></div>
+<div class="hw"><img src="help_ai3.png" style="display:block;width:100%"><i style="left:22.95%;top:72.296%;animation-delay:0.0s"></i><i style="left:26.37%;top:72.296%;animation-delay:0.2s"></i><i style="left:29.79%;top:72.296%;animation-delay:0.4s"></i></div>
+<footer class="ft">
+<div class="fl">Movera</div><p class="ftag">Din resa. Nu eller senare.</p>
+<a class="hc">Hjälpcenter <span>→</span></a>
+<div class="fg"><div class="fc"><div class="fh">Företaget</div><a>Om oss</a><a>Nyheter</a><a>Jobb</a><a>Kontakt</a></div><div class="fc"><div class="fh">Tjänster</div><a>Åk</a><a>Kör med Movera</a><a>Bud</a><a>Movera för företag</a></div><div class="fc"><div class="fh">Resor</div><a>Boka i förväg</a><a>Flygplats</a><a>Städer</a></div></div>
+<div class="fln"></div>
+<div class="sr"><span class="so"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#E8EFEA" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r=".8" fill="#E8EFEA"/></svg></span><span class="so"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#E8EFEA" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 8h3V4h-3a4 4 0 00-4 4v3H7v4h3v6h4v-6h3l1-4h-4V8z"/></svg></span><span class="so"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#E8EFEA" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 10v7M8 7v.01M12 17v-4a2 2 0 014 0v4M12 10v7"/></svg></span><span class="so"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#E8EFEA" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3c.4 2.6 2 4 4.5 4.2v3.3A8 8 0 0115 9v6.5A5.5 5.5 0 119.5 10v3.3A2.3 2.3 0 1012 15.5V3z"/></svg></span></div>
+<div class="pr"><span class="pl"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#E8EFEA" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/></svg>Svenska</span><span class="pl"><svg width="14" height="14" viewBox="0 0 24 24" fill="#22A355"><path d="M12 2a7 7 0 00-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 00-7-7zm0 9.5A2.5 2.5 0 1112 6.5a2.5 2.5 0 010 5z"/></svg>Stockholm</span></div>
+<div class="stb"><span class="sb"><svg width="18" height="20" viewBox="0 0 24 24" fill="#fff"><path d="M16.4 12.6c0-2.4 2-3.5 2-3.6-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.9-3.5.9s-1.9-.9-3.1-.8A4.6 4.6 0 004.5 9.6c-1.7 2.9-.4 7.2 1.2 9.5.8 1.1 1.7 2.4 2.9 2.4 1.2-.1 1.6-.8 3-.8s1.8.8 3.1.7c1.3 0 2.1-1.1 2.8-2.3a9.8 9.8 0 001.3-2.6 4 4 0 01-2.4-3.9zM14.1 5.5A3.9 3.9 0 0015 2.7a4 4 0 00-2.6 1.3 3.7 3.7 0 00-.9 2.7 3.3 3.3 0 002.6-1.2z"/></svg><span><small>Ladda ner på</small>App Store</span></span><span class="sb"><svg width="18" height="20" viewBox="0 0 24 24"><path fill="#34A853" d="M3.6 2.3l10 9.7-10 9.7a1.6 1.6 0 01-.6-1.3V3.6c0-.5.2-1 .6-1.3z"/><path fill="#FBBC04" d="M17 8.6l-3.4 3.4L17 15.4l3.6-2a1.6 1.6 0 000-2.8z"/><path fill="#4285F4" d="M3.6 2.3L13.6 12 17 8.6 5.4 2a1.6 1.6 0 00-1.8.3z"/><path fill="#EA4335" d="M13.6 12l-10 9.7c.5.4 1.2.5 1.8.2L17 15.4z"/></svg><span><small>Ladda ner på</small>Google Play</span></span></div>
+<div class="fln"></div>
+<div class="fb"><span>© 2026 Movera</span><span class="fbl"><a>Integritet</a><a>Tillgänglighet</a><a>Villkor</a></span></div>
+</footer>
+</body></html>
