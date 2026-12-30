@@ -109,6 +109,10 @@ Widget svgIcon(String svg, double width, [double? height]) =>
     SvgPicture.string(svg, width: width, height: height ?? width);
 
 abstract final class Icons24 {
+  static const close =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="#0B1220" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  static const chevronRight =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>';
   static const downloadGreen =
       '<svg viewBox="0 0 24 24" fill="none" stroke="#15803D" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5v12M7 10.5l5 5 5-5M4 15.5v3.5a1 1 0 001 1h14a1 1 0 001-1v-3.5"/></svg>';
   static const chevron =

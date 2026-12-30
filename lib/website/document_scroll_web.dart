@@ -97,6 +97,13 @@ class _BrowserDocumentScroll implements DocumentScroll {
     );
   }
 
+  @override
+  void scrollTo(double cssPixels) {
+    web.window.scrollTo(
+      web.ScrollToOptions(top: cssPixels, behavior: 'smooth'),
+    );
+  }
+
   /// The full-width "Se priser" bar sits at the very bottom, so the page
   /// covers the whole screen and pays the home line back with
   /// env(safe-area-inset-bottom) (SafeAreaFromPage). Not in the installed

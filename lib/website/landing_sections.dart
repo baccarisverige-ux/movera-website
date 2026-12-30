@@ -1,6 +1,7 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
+import 'package:movera_rider/website/landing_menu.dart';
 import 'package:movera_rider/website/landing_style.dart';
 
 /// The top (owner 2026-12-30, design/topbar/owner-topbar-ai.png): the logo
@@ -8,9 +9,15 @@ import 'package:movera_rider/website/landing_style.dart';
 /// row. It stays on screen while the page scrolls under it, with a soft
 /// shadow once the page is scrolled ([scrolled]).
 class LandingTopBar extends StatelessWidget {
-  const LandingTopBar({super.key, required this.onBook, this.scrolled = false});
+  const LandingTopBar({
+    super.key,
+    required this.onBook,
+    required this.onMenu,
+    this.scrolled = false,
+  });
 
   final VoidCallback onBook;
+  final VoidCallback onMenu;
   final bool scrolled;
 
   static const _logoRow = 68.0;
@@ -55,39 +62,43 @@ class LandingTopBar extends StatelessWidget {
                 const SizedBox(width: 8),
                 Text('SV', style: inter(16, weight: FontWeight.w500)),
                 const SizedBox(width: 22),
-                Container(
-                  height: 32,
-                  padding: const EdgeInsets.only(left: 11, right: 12),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: _lineColor, width: 1.2),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text('Meny', style: inter(15, weight: FontWeight.w500)),
-                      const SizedBox(width: 9),
-                      SizedBox(
-                        width: 13,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            for (var i = 0; i < 2; i++) ...[
-                              if (i > 0) const SizedBox(height: 5),
-                              Container(
-                                height: 1.4,
-                                decoration: const BoxDecoration(
-                                  color: Lc.navy,
-                                  borderRadius: BorderRadius.all(
-                                    Radius.circular(1),
+                LandingTap(
+                  label: 'Meny',
+                  onTap: onMenu,
+                  child: Container(
+                    height: 32,
+                    padding: const EdgeInsets.only(left: 11, right: 12),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: _lineColor, width: 1.2),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text('Meny', style: inter(15, weight: FontWeight.w500)),
+                        const SizedBox(width: 9),
+                        SizedBox(
+                          width: 13,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              for (var i = 0; i < 2; i++) ...[
+                                if (i > 0) const SizedBox(height: 5),
+                                Container(
+                                  height: 1.4,
+                                  decoration: const BoxDecoration(
+                                    color: Lc.navy,
+                                    borderRadius: BorderRadius.all(
+                                      Radius.circular(1),
+                                    ),
                                   ),
                                 ),
-                              ),
+                              ],
                             ],
-                          ],
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ],
@@ -447,9 +458,10 @@ Widget _hotspot(
 /// The dark rounded card: about, plan ahead ("Boka nu") and the app
 /// download ("Ladda ner appen").
 class LandingDarkCard extends StatelessWidget {
-  const LandingDarkCard({super.key, required this.onBook});
+  const LandingDarkCard({super.key, required this.onBook, this.anchors});
 
   final VoidCallback onBook;
+  final LandingAnchors? anchors;
 
   @override
   Widget build(BuildContext context) {
@@ -461,7 +473,10 @@ class LandingDarkCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const WidePicture(Pics.about),
+            KeyedSubtree(
+              key: anchors?.about,
+              child: const WidePicture(Pics.about),
+            ),
             // The phone's shadow lies over the gradient below it, as the
             // design's CSS filter does.
             Stack(
@@ -494,6 +509,7 @@ class LandingDarkCard extends StatelessWidget {
               ],
             ),
             Stack(
+              key: anchors?.plan,
               children: [
                 const WidePicture(Pics.plan),
                 Positioned(
@@ -594,7 +610,9 @@ class _DropShadowPicture extends StatelessWidget {
 /// The light part after the dark card: discover, points, drive/business
 /// and help pictures.
 class LandingPictures extends StatelessWidget {
-  const LandingPictures({super.key});
+  const LandingPictures({super.key, this.anchors});
+
+  final LandingAnchors? anchors;
 
   @override
   Widget build(BuildContext context) {
@@ -608,6 +626,7 @@ class LandingPictures extends StatelessWidget {
           child: WidePicture(Pics.points),
         ),
         Stack(
+          key: anchors?.footTop,
           children: [
             const WidePicture(Pics.footTop),
             Positioned(
@@ -624,7 +643,7 @@ class LandingPictures extends StatelessWidget {
             ),
           ],
         ),
-        const _HelpPicture(),
+        KeyedSubtree(key: anchors?.help, child: const _HelpPicture()),
       ],
     );
   }

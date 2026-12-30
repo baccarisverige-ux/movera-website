@@ -14,5 +14,8 @@ class _None implements DocumentScroll {
   void listen(void Function(double cssPixels) onScroll) {}
 
   @override
+  void scrollTo(double cssPixels) {}
+
+  @override
   void dispose() {}
 }

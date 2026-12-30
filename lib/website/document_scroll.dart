@@ -17,6 +17,9 @@ abstract class DocumentScroll {
   /// Calls [onScroll] with the document's scroll position in CSS pixels.
   void listen(void Function(double cssPixels) onScroll);
 
+  /// Scrolls the document smoothly to [cssPixels].
+  void scrollTo(double cssPixels);
+
   /// Gives the page back to the app: normal fixed body, no spacer.
   void dispose();
 }

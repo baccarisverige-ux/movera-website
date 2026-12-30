@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:movera_rider/website/document_scroll.dart';
 import 'package:movera_rider/website/landing_footer.dart';
 import 'package:movera_rider/website/landing_hero.dart';
+import 'package:movera_rider/website/landing_menu.dart';
 import 'package:movera_rider/website/landing_price_bar.dart';
 import 'package:movera_rider/website/landing_sections.dart';
 import 'package:movera_rider/website/landing_style.dart';
@@ -25,6 +26,11 @@ class _WebsiteLandingState extends State<WebsiteLanding> {
   /// Owner 2026-12-30 (new top): the top stays on screen; once the page
   /// is scrolled it gets a soft shadow.
   bool _scrolled = false;
+
+  /// "Meny": the links sheet over the page.
+  bool _menuOpen = false;
+  final LandingAnchors _anchors = LandingAnchors();
+  final GlobalKey _content = GlobalKey(debugLabel: 'content');
 
   /// In the browser the document scrolls and the page follows it
   /// (see [DocumentScroll]); elsewhere the page scrolls itself.
@@ -91,6 +97,40 @@ class _WebsiteLandingState extends State<WebsiteLanding> {
     });
   }
 
+  void _setMenu(bool open) {
+    if (open != _menuOpen) setState(() => _menuOpen = open);
+  }
+
+  /// Closes the menu and scrolls so the part's heading sits just under
+  /// the top.
+  void _goTo(LandingLink link) {
+    _setMenu(false);
+    final target = link.key.currentContext?.findRenderObject();
+    final content = _content.currentContext?.findRenderObject();
+    if (target is! RenderBox || content is! RenderBox || !_scroll.hasClients) {
+      return;
+    }
+    final y =
+        target.localToGlobal(Offset.zero, ancestor: content).dy +
+        target.size.height * link.share -
+        LandingTopBar.height;
+    final offset = y.clamp(0.0, _scroll.position.maxScrollExtent);
+    if (_document.active) {
+      _document.scrollTo(offset * _scale);
+    } else {
+      _scroll.animateTo(
+        offset,
+        duration: const Duration(milliseconds: 450),
+        curve: Curves.easeInOutCubic,
+      );
+    }
+  }
+
+  void _signIn() {
+    _setMenu(false);
+    widget.onBook();
+  }
+
   bool _onMetrics(ScrollMetricsNotification n) {
     if (n.depth == 0) _updateDocumentRange(n.metrics);
     return false;
@@ -119,17 +159,21 @@ class _WebsiteLandingState extends State<WebsiteLanding> {
                       ? const NeverScrollableScrollPhysics()
                       : null,
                   child: Column(
+                    key: _content,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       const SizedBox(height: LandingTopBar.height),
                       LandingHero(onBook: onBook),
-                      LandingBooking(onBook: onBook),
+                      KeyedSubtree(
+                        key: _anchors.booking,
+                        child: LandingBooking(onBook: onBook),
+                      ),
                       const LandingIntro(),
                       const WidePicture(Pics.phones),
                       const SizedBox(height: 28),
-                      LandingDarkCard(onBook: onBook),
+                      LandingDarkCard(onBook: onBook, anchors: _anchors),
                       const SizedBox(height: 40),
-                      const LandingPictures(),
+                      LandingPictures(anchors: _anchors),
                       const LandingFooter(),
                     ],
                   ),
@@ -148,7 +192,20 @@ class _WebsiteLandingState extends State<WebsiteLanding> {
           left: 0,
           right: 0,
           top: 0,
-          child: LandingTopBar(onBook: onBook, scrolled: _scrolled),
+          child: LandingTopBar(
+            onBook: onBook,
+            onMenu: () => _setMenu(true),
+            scrolled: _scrolled,
+          ),
+        ),
+        Positioned.fill(
+          child: LandingMenu(
+            open: _menuOpen,
+            links: _anchors.links,
+            onLink: _goTo,
+            onSignIn: _signIn,
+            onClose: () => _setMenu(false),
+          ),
         ),
       ],
     );
