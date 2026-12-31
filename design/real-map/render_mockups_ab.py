@@ -232,3 +232,93 @@ address_card(img, 14, HB - 18 - 133, 390 - 14, go=True)
 attribution(img, HB - 18 - 133 - 14)
 img.convert('RGB').save(OUT + '/website-real-map-paris-B.png')
 print('ok')
+
+# ---------------- A1 / A2: variant A with a classic, simple address box
+def pin(img, x, y, size, color=INK):
+    """Small map pin: round head with a point, a white hole (screen px at S)."""
+    k = SS
+    lay = Image.new('RGBA', (img.size[0] * k, img.size[1] * k), (0, 0, 0, 0))
+    d = ImageDraw.Draw(lay)
+    r = size * .42 * S * k
+    cx, cy = x * S * k, (y - size * .14) * S * k
+    d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=color)
+    d.polygon([(cx - r * .86, cy + r * .5), (cx + r * .86, cy + r * .5), (cx, cy + r * 2.05)], fill=color)
+    h = r * .4
+    d.ellipse((cx - h, cy - h, cx + h, cy + h), fill='white')
+    img.alpha_composite(lay.resize(img.size, Image.LANCZOS))
+
+def dot(img, x, y):
+    k = SS
+    lay = Image.new('RGBA', (img.size[0] * k, img.size[1] * k), (0, 0, 0, 0))
+    d = ImageDraw.Draw(lay)
+    X, Y = x * S * k, y * S * k
+    r = 5 * S * k
+    d.ellipse((X - r, Y - r, X + r, Y + r), fill=PICK)
+    img.alpha_composite(lay.resize(img.size, Image.LANCZOS))
+
+def rrect(img, box, radius, fill='white', outline='#D5DAE0', width=1):
+    k = SS
+    lay = Image.new('RGBA', (img.size[0] * k, img.size[1] * k), (0, 0, 0, 0))
+    x0, y0, x1, y1 = box
+    ImageDraw.Draw(lay).rounded_rectangle((x0 * S * k, y0 * S * k, x1 * S * k, y1 * S * k), radius * S * k,
+                                          fill=fill, outline=outline, width=round(width * S * k))
+    img.alpha_composite(lay.resize(img.size, Image.LANCZOS))
+
+FIELD = font('Inter-Medium.ttf', 15.5)
+
+def fields_two(img, x0, x1, y1):
+    """A1: two plain fields stacked, 8 px apart."""
+    H, GAP = 48, 8
+    ya = y1 - 2 * H - GAP
+    for i, (text, icon) in enumerate((('Saint-Germain-des-Prés', 'dot'), ('Châtelet', 'pin'))):
+        top = ya + i * (H + GAP)
+        rrect(img, (x0, top, x1, top + H), 10)
+        cy = top + H / 2
+        dot(img, x0 + 20, cy) if icon == 'dot' else pin(img, x0 + 20, cy, 17)
+        ImageDraw.Draw(img).text(((x0 + 40) * S, cy * S), text, font=FIELD, fill=INK, anchor='lm')
+    return ya
+
+def fields_one(img, x0, x1, y1):
+    """A2: one bordered box, two lines, a thin divider."""
+    H = 48
+    ya = y1 - 2 * H - 1
+    rrect(img, (x0, ya, x1, y1), 12)
+    d = ImageDraw.Draw(img)
+    d.line(((x0 + 40) * S, (ya + H) * S, (x1 - 14) * S, (ya + H) * S), fill='#E6E9ED', width=S)
+    for i, (text, icon) in enumerate((('Saint-Germain-des-Prés', 'dot'), ('Châtelet', 'pin'))):
+        cy = ya + i * (H + 1) + H / 2
+        dot(img, x0 + 20, cy) if icon == 'dot' else pin(img, x0 + 20, cy, 17)
+        ImageDraw.Draw(img).text(((x0 + 40) * S, cy * S), text, font=FIELD, fill=INK, anchor='lm')
+    return ya
+
+def variant_a(boxfn, name):
+    img, tos = hero(HA, .58, (195, 360))
+    p0, p1 = draw_route(img, tos, .58)
+    fade(img, 150, 250)
+    # quiet white floor under the fields so they sit on the page, not on busy streets
+    fl = Image.new('L', (1, 150 * S))
+    for y in range(150 * S):
+        fl.putpixel((0, y), round(235 * min(1, y / (70 * S)) ** 1.4))
+    img.paste(Image.new('RGBA', (390 * S, 150 * S), (255, 255, 255, 255)), (0, (HA - 150) * S), fl.resize((390 * S, 150 * S)))
+    d = ImageDraw.Draw(img)
+    d.text((22 * S, 26 * S), 'Din resa.', font=serif(40), fill='#0B1220')
+    d.text((22 * S, 67 * S), 'Nu eller senare.', font=serif(40), fill='#0B1220')
+    sub = font('Inter-Bold.ttf', 14.5)
+    d.text((22 * S, 124 * S), 'Åk direkt eller boka i förväg. Du ser', font=sub, fill='#4B5565')
+    d.text((22 * S, 145 * S), 'priset innan du bokar.', font=sub, fill='#4B5565')
+    chip(img, p0[0] + 4 * S, p0[1] - 42 * S, 'Hämtning 07:30')
+    top = boxfn(img, 18, 390 - 18, HA - 22)
+    attribution(img, top - 13)
+    img.convert('RGB').save(OUT + '/' + name)
+    return img
+
+a1 = variant_a(fields_two, 'website-real-map-paris-A1.png')
+a2 = variant_a(fields_one, 'website-real-map-paris-A2.png')
+both = Image.new('RGB', (a1.width * 2 + 40 * S, a1.height + 40 * S), '#E9ECEF')
+both.paste(a1.convert('RGB'), (0, 40 * S)); both.paste(a2.convert('RGB'), (a1.width + 40 * S, 40 * S))
+bd = ImageDraw.Draw(both)
+bf = font('Inter-SemiBold.ttf', 14)
+bd.text((a1.width / 2, 20 * S), 'A1  två fält', font=bf, fill=INK, anchor='mm')
+bd.text((a1.width * 1.5 + 40 * S, 20 * S), 'A2  en ruta, två rader', font=bf, fill=INK, anchor='mm')
+both.save(OUT + '/website-real-map-paris-A1-A2.png')
+print('ok2')

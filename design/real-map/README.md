@@ -43,3 +43,13 @@ with the streets kept light grey.
 - To make them: `NOENDS=1 MAPK=2 PADX=120 PADY=300 python3 render_paris_map.py OUT
   2.3336,48.8536 2.3485,48.8588 x.png`, then `python3 render_mockups_ab.py OUT`
   (the script reads its inputs from the scratch folder paths at its top).
+
+## Mockup 4: A with a classic, simple address box (owner chose A)
+
+- `website-real-map-paris-A1-A2.png`: A1 and A2 side by side. Each is also saved alone.
+- A1: two plain fields, one above the other, 8 px apart. Each is white with a
+  thin grey frame (#D5DAE0), radius 10 and 48 px tall.
+- A2: one white box with the same thin frame, radius 12, two lines and a thin divider.
+- Both: a green dot for pickup and a dark pin for drop-off, then the address,
+  with no labels above and no big shadow. A soft white floor fades in under the
+  box so it sits on the page and not on busy streets. The rest is as in A.
