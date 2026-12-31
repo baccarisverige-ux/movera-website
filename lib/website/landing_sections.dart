@@ -5,8 +5,9 @@ import 'package:movera_rider/website/landing_menu.dart';
 import 'package:movera_rider/website/landing_style.dart';
 
 /// The top (owner 2026-12-30, design/topbar/owner-topbar-ai.png): the logo
-/// row with language and "Meny", a thin line, and the "Ladda ner appen"
-/// row. It stays on screen while the page scrolls under it, with a soft
+/// row with language and "Meny", and a thin line. Owner 2026-12-31: the
+/// "Ladda ner appen" row is gone ("Ladda ner" now sits on the map, see
+/// LandingHero) and "Meny" is light green like the map's parks. It stays on screen while the page scrolls under it, with a soft
 /// shadow once the page is scrolled ([scrolled]).
 class LandingTopBar extends StatelessWidget {
   const LandingTopBar({
@@ -22,13 +23,15 @@ class LandingTopBar extends StatelessWidget {
 
   static const _logoRow = 68.0;
   static const _line = 1.0;
-  static const _appRow = 44.0;
 
   /// The whole top's height; the page starts below it.
-  static const height = _logoRow + _line + _appRow;
+  static const height = _logoRow + _line;
 
   static const _lineColor = Color(0xFFE3E6EC);
-  static const _grey = Color(0xFF64748B);
+
+  /// "Meny": the soft green of the map's parks, a slightly deeper edge.
+  static const menuGreen = Color(0xFFC8F0CC);
+  static const _menuEdge = Color(0xFFAEE3B4);
 
   @override
   Widget build(BuildContext context) {
@@ -69,8 +72,9 @@ class LandingTopBar extends StatelessWidget {
                     height: 32,
                     padding: const EdgeInsets.only(left: 11, right: 12),
                     decoration: BoxDecoration(
+                      color: menuGreen,
                       borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: _lineColor, width: 1.2),
+                      border: Border.all(color: _menuEdge, width: 1.2),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -107,34 +111,6 @@ class LandingTopBar extends StatelessWidget {
           const ColoredBox(
             color: _lineColor,
             child: SizedBox(height: _line),
-          ),
-          LandingTap(
-            label: 'Ladda ner appen',
-            onTap: onBook,
-            child: SizedBox(
-              height: _appRow,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  svgIcon(Icons24.downloadGreen, 15),
-                  const SizedBox(width: 9),
-                  Text(
-                    'Ladda ner appen',
-                    style: inter(14, weight: FontWeight.w500),
-                  ),
-                  Container(
-                    width: 1,
-                    height: 17,
-                    margin: const EdgeInsets.symmetric(horizontal: 13),
-                    color: _lineColor,
-                  ),
-                  Text(
-                    'App Store · Google Play',
-                    style: inter(13.5, color: _grey),
-                  ),
-                ],
-              ),
-            ),
           ),
         ],
       ),

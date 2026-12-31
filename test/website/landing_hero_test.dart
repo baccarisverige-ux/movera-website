@@ -56,6 +56,9 @@ void main() {
       expect(opened, 2);
       await tester.tap(find.text('Från'));
       expect(opened, 3);
+      // "Ladda ner" on the map opens the same as the old top row did.
+      await tester.tap(find.text('Ladda ner'));
+      expect(opened, 4);
     });
 
     testWidgets('the fields sit on the white floor, below the map route', (
@@ -67,6 +70,11 @@ void main() {
       final route = landingRoutePath().getBounds();
       final fieldTop = tester.getTopLeft(find.text('Nuvarande plats')).dy;
       expect(route.bottom, lessThan(fieldTop - 40));
+      // "Ladda ner" stays clear of the drop-off marker (route end).
+      final pill = tester.getRect(find.text('Ladda ner'));
+      final end = landingRoutePath().computeMetrics().single;
+      final endPoint = end.getTangentForOffset(end.length)!.position;
+      expect(pill.bottom + 9, lessThan(endPoint.dy - 11));
       // The pickup chip stays clear of the title's white.
       expect(
         tester.getTopLeft(find.text('Hämtning 07:30')).dy,

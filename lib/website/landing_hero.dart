@@ -33,6 +33,10 @@ const double _fieldsTop = 522;
 const double _floorTop = _fieldsTop - 18;
 const double _floorFade = 56;
 
+/// Top of the "Ladda ner" pill: where the map shows clearly under the
+/// title's white.
+const double _downloadTop = 204;
+
 const Color _ink = Color(0xFF15161A);
 const Color _pickupGreen = Color(0xFF079A60);
 const Color _fieldFill = Color(0xFFF2F3F5);
@@ -165,6 +169,14 @@ class LandingHero extends StatelessWidget {
                   ],
                 ),
               ),
+              // Owner 2026-12-31: "Ladda ner" on the map's top right, in
+              // place of the old "Ladda ner appen" row under the top; it
+              // opens the same as that row did.
+              Positioned(
+                right: 16,
+                top: _downloadTop,
+                child: _DownloadPill(onTap: onBook),
+              ),
               Positioned(
                 left: start.dx + 4,
                 top: start.dy - 42,
@@ -275,6 +287,45 @@ class _Square extends StatelessWidget {
     decoration: BoxDecoration(
       color: _ink,
       borderRadius: BorderRadius.all(Radius.circular(1.8)),
+    ),
+  );
+}
+
+/// "Ladda ner": a small white pill with the green download icon.
+class _DownloadPill extends StatelessWidget {
+  const _DownloadPill({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => LandingTap(
+    label: 'Ladda ner',
+    onTap: onTap,
+    child: Container(
+      height: 34,
+      padding: const EdgeInsets.only(left: 12, right: 14),
+      decoration: const BoxDecoration(
+        color: Lc.white,
+        borderRadius: BorderRadius.all(Radius.circular(999)),
+        boxShadow: [
+          BoxShadow(
+            color: Color(0x260B1220),
+            offset: Offset(0, 4),
+            blurRadius: 14,
+          ),
+        ],
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          svgIcon(Icons24.downloadGreen, 15),
+          const SizedBox(width: 7),
+          Text(
+            'Ladda ner',
+            style: inter(13.5, weight: FontWeight.w600, color: _ink),
+          ),
+        ],
+      ),
     ),
   );
 }
