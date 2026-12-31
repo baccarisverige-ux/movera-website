@@ -69,9 +69,13 @@ Path landingRoutePath() {
 /// The first block: title, the real Paris map with the moving car, the
 /// pickup chip and the two address fields (each opens the booking).
 class LandingHero extends StatelessWidget {
-  const LandingHero({super.key, required this.onBook});
+  const LandingHero({super.key, required this.onBook, this.fieldsKey});
 
   final VoidCallback onBook;
+
+  /// Marks the two address fields, so the menu's "Boka resa" link can
+  /// scroll to them.
+  final Key? fieldsKey;
 
   @override
   Widget build(BuildContext context) {
@@ -180,6 +184,7 @@ class LandingHero extends StatelessWidget {
                 right: 18,
                 top: _fieldsTop,
                 child: Column(
+                  key: fieldsKey,
                   children: [
                     _AddressField(
                       text: 'Nuvarande plats',

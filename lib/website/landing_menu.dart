@@ -4,6 +4,7 @@ import 'package:movera_rider/website/landing_style.dart';
 /// Where the menu's links lead: a widget of the page, and how far down it
 /// (as a share of its height) the part's heading starts.
 class LandingAnchors {
+  /// The hero's two address fields (the "Boka din resa" block is gone).
   final booking = GlobalKey(debugLabel: 'booking');
   final about = GlobalKey(debugLabel: 'about');
   final plan = GlobalKey(debugLabel: 'plan');

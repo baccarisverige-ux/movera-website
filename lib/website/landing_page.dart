@@ -163,11 +163,10 @@ class _WebsiteLandingState extends State<WebsiteLanding> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       const SizedBox(height: LandingTopBar.height),
-                      LandingHero(onBook: onBook),
-                      KeyedSubtree(
-                        key: _anchors.booking,
-                        child: LandingBooking(onBook: onBook),
-                      ),
+                      // Owner 2026-12-31: the hero's address fields replace
+                      // the "Boka din resa" block below it (it was a double),
+                      // and the menu's "Boka resa" link now leads to them.
+                      LandingHero(onBook: onBook, fieldsKey: _anchors.booking),
                       const LandingIntro(),
                       const WidePicture(Pics.phones),
                       const SizedBox(height: 28),

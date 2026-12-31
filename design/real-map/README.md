@@ -86,3 +86,13 @@ with the streets kept light grey.
 - `test/website/landing_hero_test.dart` checks the texts, that the pill is gone,
   the taps, the route bounds and the page weight.
 - `built-first-screen.png`: screenshot of the real release build (390 x 844 at 2x).
+
+## "Boka din resa" block removed (owner 2026-12-31: "Yes, remove that block")
+
+- The lower block "BOKA DIN RESA / Åk vart du vill", with its two address rows
+  and "Se priser", is no longer on the page, because the hero fields do the
+  same job. Its code (`LandingBooking` in `landing_sections.dart`) is kept.
+- The menu's "Boka resa" link now scrolls to the hero's address fields.
+- Screenshots of the release build: `built-first-screen.png`,
+  `built-where-block-was.png` (the hero is now followed directly by "Från bokning till
+  framme.") and `built-menu-boka-resa.png` (where "Boka resa" lands).
