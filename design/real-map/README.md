@@ -26,3 +26,20 @@ as a file. There is no share-alike rule. The only condition is to name the
 source, so the page shows "Karta © IGN BD TOPO".
 Colours: the apps' map style (`lib/shared/styles/reference_map_style.dart`),
 with the streets kept light grey.
+
+## Mockup 3: variants A and B (owner: "Try better")
+
+- `website-real-map-paris-A.png`: the block stays 640 tall. The map fills it and is
+  zoomed in more. The title is smaller (40 instead of 52) and sits on a soft white
+  fade. A floating address card with a soft shadow sits at the bottom.
+- `website-real-map-paris-B.png`: the map fills the whole block, now 720 tall.
+  The title sits on a frosted white card at the top. The address card has a
+  green go button in the destination row.
+- Both: the route has rounded corners, a white edge and a soft blue glow.
+  A green pickup marker and a dark drop-off marker sit at the two route ends,
+  and the "Hämtning 07:30" chip points at the pickup. The rows show example
+  addresses "Saint-Germain-des-Prés" and "Châtelet", under the app's labels
+  "Upphämtning" and "Destination". The source line is smaller ("© IGN BD TOPO", 7 px).
+- To make them: `NOENDS=1 MAPK=2 PADX=120 PADY=300 python3 render_paris_map.py OUT
+  2.3336,48.8536 2.3485,48.8588 x.png`, then `python3 render_mockups_ab.py OUT`
+  (the script reads its inputs from the scratch folder paths at its top).

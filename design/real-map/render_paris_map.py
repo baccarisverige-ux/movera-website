@@ -71,6 +71,9 @@ tx0, ty0, tx1, ty1 = 184, 951, 663, 657
 sc = math.dist((tx0, ty0), (tx1, ty1)) / math.dist(ps, pe)
 cx, cy = (ps[0] + pe[0]) / 2, (ps[1] + pe[1]) / 2
 ox, oy = (tx0 + tx1) / 2, (ty0 + ty1) / 2
+PADX = int(__import__('os').environ.get('PADX', '0')); PADY = int(__import__('os').environ.get('PADY', '0'))
+W, H = W + 2 * PADX, H + 2 * PADY
+ox, oy = ox + PADX, oy + PADY
 print('px per m', round(sc, 3), 'map width m', round(W / sc))
 
 def px(lon, lat, k=1):
@@ -133,28 +136,29 @@ for imp in ['6', '5', '4', '3', '2', '1']:
         for x, y in (pts[0], pts[-1]):
             d.ellipse((x - r, y - r, x + r, y + r), fill=ROAD_MAJOR if imp in '123' else ROAD)
 
-img = img.resize((W, H), Image.LANCZOS)
+K = int(__import__('os').environ.get('MAPK', '1'))
+img = img.resize((W * K, H * K), Image.LANCZOS)
 
 # --- labels (the app shows a few: water, parks, areas)
 d = ImageDraw.Draw(img)
 FONT = REPO + 'assets/google_fonts/Roboto-Medium.ttf'
 def label(text, lon, lat, size, color, angle=0, stroke='#FAFCFA'):
-    f = ImageFont.truetype(FONT, size)
-    l, t, r, b = d.textbbox((0, 0), text, font=f, stroke_width=3)
+    f = ImageFont.truetype(FONT, size * K)
+    l, t, r, b = d.textbbox((0, 0), text, font=f, stroke_width=3 * K)
     tile = Image.new('RGBA', (r - l + 8, b - t + 8), (0, 0, 0, 0))
     ImageDraw.Draw(tile).text((4 - l, 4 - t), text, font=f, fill=color,
-                              stroke_width=3, stroke_fill=stroke)
+                              stroke_width=3 * K, stroke_fill=stroke)
     tile = tile.rotate(angle, expand=True, resample=Image.BICUBIC)
-    x, y = px(lon, lat)
+    x, y = px(lon, lat, K)
     img.paste(tile, (int(x - tile.width / 2), int(y - tile.height / 2)), tile)
 
 label('Seine', 2.3290, 48.8589, 22, '#2C5EA2', angle=-14, stroke='#ADE2FC')
 label('Jardin du Luxembourg', 2.3372, 48.8467, 18, '#3D8549')
 label('Louvre', 2.3376, 48.8607, 20, '#3F4A51')
 label('Île de la Cité', 2.3505, 48.8541, 17, '#6F8B9D')
-label('Saint-Germain-des-Prés', 2.3330, 48.8540, 17, '#6F8B9D')
-label('Châtelet', 2.3478, 48.8601, 17, '#6F8B9D')
-img.save(OUT + '/paris_light_map.png')
+if not __import__('os').environ.get('NOENDS'): label('Saint-Germain-des-Prés', 2.3330, 48.8540, 17, '#6F8B9D')
+if not __import__('os').environ.get('NOENDS'): label('Châtelet', 2.3478, 48.8601, 17, '#6F8B9D')
+img.save(OUT + ('/paris_light_map.png' if K == 1 else '/paris_light_map@%dx.png' % K))
 
 # --- route in picture pixels (as _route in landing_hero.dart)
 route = [px(*n) for n in path]
