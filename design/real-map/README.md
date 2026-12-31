@@ -67,3 +67,22 @@ with the streets kept light grey.
 - All three: the map ends in a clean white fade, and the fields sit on plain
   white. The drop-off marker on the map matches the field icon: a square in 1
   and 3, a pin in 2.
+
+## Built (step 2): A1, style 3, "Nuvarande plats" as pickup
+
+- `assets/website/paris_map.webp` (88 KB; the old `newmap_soft.png` was 916 KB and
+  is removed): the block's top 390 x 520 at 3x, cut from the approved view by
+  `make_website_map_asset.py`, which also prints `_route` in block pixels.
+- `lib/website/landing_hero.dart` contains:
+  - the A layout: a title of 40 on a white fade
+  - the route with rounded corners, a white edge and a soft glow, a green
+    pickup marker and a dark square drop-off marker
+  - the car as before (the route's second half every 25 s, with its green pulse)
+  - the "Hämtning 07:30" chip at the pickup
+  - the small "© IGN BD TOPO" source line
+  - a white floor under the fields
+  - the two 44 px grey fields "Nuvarande plats · Från" and "Châtelet · Till".
+    Each field opens the booking, as the pill did.
+- `test/website/landing_hero_test.dart` checks the texts, that the pill is gone,
+  the taps, the route bounds and the page weight.
+- `built-first-screen.png`: screenshot of the real release build (390 x 844 at 2x).
