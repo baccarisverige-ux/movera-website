@@ -53,3 +53,17 @@ with the streets kept light grey.
 - Both: a green dot for pickup and a dark pin for drop-off, then the address,
   with no labels above and no big shadow. A soft white floor fades in under the
   box so it sits on the page and not on busy streets. The rest is as in A.
+
+## Mockup 5: A1 polished, three field styles (owner: "A1 but the box still bad")
+
+- `website-real-map-paris-A1-styles.png`: the three styles side by side. Each is also saved alone as
+  `website-real-map-paris-A1-style1.png` to `website-real-map-paris-A1-style3.png`.
+- 1: light grey filled fields (#F2F3F5), no border, radius 12, 52 px tall,
+  16 px semibold text, a green dot for pickup and a dark square for drop-off.
+- 2: white fields with a very soft shadow and no border, radius 14, 52 px tall.
+  The icons sit outside the fields (green dot, dark pin) joined by a thin dotted line.
+- 3: compact grey fields 44 px tall, with "Från" and "Till" in grey at the right.
+  Both words already exist in the app (resFrom, resTo).
+- All three: the map ends in a clean white fade, and the fields sit on plain
+  white. The drop-off marker on the map matches the field icon: a square in 1
+  and 3, a pin in 2.

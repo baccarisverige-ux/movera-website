@@ -79,7 +79,7 @@ def hero(height, z, center, top_fade=None):
     tos = lambda p: ((p[0] - ox) * z * S, (p[1] - oy) * z * S)
     return img, tos
 
-def draw_route(img, tos, z, car_f=.62):
+def draw_route(img, tos, z, car_f=.62, drop='square'):
     W, H = img.size
     big = []
     for x, y in map(tos, smooth):
@@ -102,7 +102,7 @@ def draw_route(img, tos, z, car_f=.62):
     img.alpha_composite(lay.resize((W, H), Image.LANCZOS))
     # markers
     p0, p1 = tos(smooth[0]), tos(smooth[-1])
-    for (x, y), inner, square in ((p0, PICK, False), (p1, INK, True)):
+    for (x, y), inner, square in ((p0, PICK, False), (p1, INK, True))[:1 if drop == 'pin' else 2]:
         R = 11 * S
         shadow(img, (x - R, y - R, x + R, y + R), R, 3 * S, 70, 2 * S, ellipse=True)
         m = Image.new('RGBA', (W * SS, H * SS), (0, 0, 0, 0))
@@ -115,6 +115,8 @@ def draw_route(img, tos, z, car_f=.62):
         else:
             md.ellipse((X - r, Y - r, X + r, Y + r), fill=inner)
         img.alpha_composite(m.resize((W, H), Image.LANCZOS))
+    if drop == 'pin':
+        map_pin(img, p1[0] / S, p1[1] / S)
     # car with the green glow
     (cx, cy), ang = along(smooth, car_f)
     cx, cy = tos((cx, cy))
@@ -127,6 +129,21 @@ def draw_route(img, tos, z, car_f=.62):
     car = car.rotate(-(math.degrees(ang) + 90), expand=True, resample=Image.BICUBIC)
     img.alpha_composite(car, (round(cx - car.width / 2), round(cy - car.height / 2)))
     return p0, p1
+
+def map_pin(img, x, y, r=10):
+    """Map drop-off pin, tip at (x, y) in screen px: dark head, white ring and hole."""
+    k = S * SS
+    shadow(img, ((x - r) * S, (y - 2.4 * r) * S, (x + r) * S, (y - .4 * r) * S), r * S, 3 * S, 60, 2 * S, ellipse=True)
+    lay = Image.new('RGBA', (img.size[0] * SS, img.size[1] * SS), (0, 0, 0, 0))
+    d = ImageDraw.Draw(lay)
+    cx, cy = x * k, (y - 1.45 * r) * k
+    for rr, col in ((r + 2.5, 'white'), (r, INK)):
+        R = rr * k
+        d.ellipse((cx - R, cy - R, cx + R, cy + R), fill=col)
+        d.polygon([(cx - R * .8, cy + R * .6), (cx + R * .8, cy + R * .6), (cx, y * k + (rr - r) * k * .9)], fill=col)
+    h = r * .38 * k
+    d.ellipse((cx - h, cy - h, cx + h, cy + h), fill='white')
+    img.alpha_composite(lay.resize(img.size, Image.LANCZOS))
 
 def chip(img, x, y, text, anchor='left'):
     d = ImageDraw.Draw(img)
@@ -322,3 +339,100 @@ bd.text((a1.width / 2, 20 * S), 'A1  två fält', font=bf, fill=INK, anchor='mm'
 bd.text((a1.width * 1.5 + 40 * S, 20 * S), 'A2  en ruta, två rader', font=bf, fill=INK, anchor='mm')
 both.save(OUT + '/website-real-map-paris-A1-A2.png')
 print('ok2')
+
+# ---------------- A1 polished: three field styles, fields on plain white
+def square(img, x, y, s=9, color=INK):
+    rrect(img, (x - s / 2, y - s / 2, x + s / 2, y + s / 2), 1.8, fill=color, outline=None, width=0)
+
+def small_dot(img, x, y, r=4.5, color=PICK):
+    k = SS
+    lay = Image.new('RGBA', (img.size[0] * k, img.size[1] * k), (0, 0, 0, 0))
+    R = r * S * k
+    ImageDraw.Draw(lay).ellipse((x * S * k - R, y * S * k - R, x * S * k + R, y * S * k + R), fill=color)
+    img.alpha_composite(lay.resize(img.size, Image.LANCZOS))
+
+ROWS = (('Saint-Germain-des-Prés', 'Från'), ('Châtelet', 'Till'))
+
+def style1(img, y1):  # grey filled, no border
+    H, G, x0, x1 = 52, 8, 18, 372
+    ya = y1 - 2 * H - G
+    f = font('Inter-SemiBold.ttf', 16)
+    for i, (t, _) in enumerate(ROWS):
+        top = ya + i * (H + G); cy = top + H / 2
+        rrect(img, (x0, top, x1, top + H), 12, fill='#F2F3F5', outline=None, width=0)
+        small_dot(img, x0 + 20, cy) if i == 0 else square(img, x0 + 20, cy)
+        ImageDraw.Draw(img).text(((x0 + 40) * S, cy * S), t, font=f, fill=INK, anchor='lm')
+    return ya, 'square'
+
+def style2(img, y1):  # white, very soft shadow, icons outside with dotted line
+    H, G, x0, x1 = 52, 10, 44, 372
+    ya = y1 - 2 * H - G
+    f = font('Inter-Medium.ttf', 16)
+    c = [ya + H / 2, ya + H + G + H / 2]
+    d = ImageDraw.Draw(img)
+    y = c[0] + 9
+    while y < c[1] - 13:
+        small_dot(img, 25, y, r=1.1, color='#A7AEB5'); y += 5
+    for i, (t, _) in enumerate(ROWS):
+        top = ya + i * (H + G)
+        box = (x0 * S, top * S, x1 * S, (top + H) * S)
+        shadow(img, box, 14 * S, 9 * S, 26, 3 * S)
+        shadow(img, box, 14 * S, 1.2 * S, 12, .5 * S)
+        rrect(img, (x0, top, x1, top + H), 14, fill='white', outline=None, width=0)
+        ImageDraw.Draw(img).text(((x0 + 18) * S, c[i] * S), t, font=f, fill=INK, anchor='lm')
+    small_dot(img, 25, c[0], r=5.5)
+    pin(img, 25, c[1], 18)
+    return ya, 'pin'
+
+def style3(img, y1):  # compact grey, inline labels at right
+    H, G, x0, x1 = 44, 6, 18, 372
+    ya = y1 - 2 * H - G
+    f = font('Inter-Medium.ttf', 15)
+    lf = font('Inter-Medium.ttf', 12)
+    for i, (t, lab) in enumerate(ROWS):
+        top = ya + i * (H + G); cy = top + H / 2
+        rrect(img, (x0, top, x1, top + H), 10, fill='#F2F3F5', outline=None, width=0)
+        small_dot(img, x0 + 18, cy, r=4) if i == 0 else square(img, x0 + 18, cy, 8)
+        d = ImageDraw.Draw(img)
+        d.text(((x0 + 36) * S, cy * S), t, font=f, fill=INK, anchor='lm')
+        d.text(((x1 - 16) * S, cy * S), lab, font=lf, fill='#8A9298', anchor='rm')
+    return ya, 'square'
+
+def variant_p(stylefn):
+    # dry run for the field top and the marker kind
+    probe = Image.new('RGBA', (390 * S, HA * S))
+    ya, drop = stylefn(probe, HA - 24)
+    z = .47
+    img, tos = hero(HA, z, (195, 345))
+    p0, p1 = draw_route(img, tos, z, drop=drop)
+    fade(img, 150, 250)
+    # clean white under the fields: fade over 56 px above them, then plain white
+    top_white = ya - 18
+    fl = Image.new('L', (1, (HA - top_white + 56) * S))
+    for y in range(fl.size[1]):
+        t = y / S
+        fl.putpixel((0, y), 255 if t >= 56 else round(255 * (t / 56) ** 1.3))
+    img.paste(Image.new('RGBA', (390 * S, fl.size[1]), (255, 255, 255, 255)), (0, (top_white - 56) * S), fl.resize((390 * S, fl.size[1])))
+    d = ImageDraw.Draw(img)
+    d.text((22 * S, 26 * S), 'Din resa.', font=serif(40), fill='#0B1220')
+    d.text((22 * S, 67 * S), 'Nu eller senare.', font=serif(40), fill='#0B1220')
+    sub = font('Inter-Bold.ttf', 14.5)
+    d.text((22 * S, 124 * S), 'Åk direkt eller boka i förväg. Du ser', font=sub, fill='#4B5565')
+    d.text((22 * S, 145 * S), 'priset innan du bokar.', font=sub, fill='#4B5565')
+    chip(img, p0[0] + 4 * S, p0[1] - 42 * S, 'Hämtning 07:30')
+    stylefn(img, HA - 24)
+    attribution(img, top_white - 50)
+    return img
+
+imgs = [variant_p(f) for f in (style1, style2, style3)]
+names = ['1  Grå fält', '2  Vita fält, mjuk skugga', '3  Kompakt, Från / Till']
+G = 32 * S
+both = Image.new('RGB', (imgs[0].width * 3 + G * 2, imgs[0].height + 44 * S), '#E9ECEF')
+bd = ImageDraw.Draw(both)
+for i, (im, n) in enumerate(zip(imgs, names)):
+    x = i * (im.width + G)
+    both.paste(im.convert('RGB'), (x, 44 * S))
+    bd.text((x + im.width / 2, 22 * S), n, font=font('Inter-SemiBold.ttf', 14), fill=INK, anchor='mm')
+    im.convert('RGB').save(OUT + '/website-real-map-paris-A1-style%d.png' % (i + 1))
+both.save(OUT + '/website-real-map-paris-A1-styles.png')
+print('ok3')
