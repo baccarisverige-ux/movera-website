@@ -56,18 +56,23 @@ TextStyle serif(double size, {double? height, double letterSpacing = 0}) =>
 /// A picture from assets/website with its pixel size, so the page keeps its
 /// height while the picture loads.
 class LandingPicture {
-  const LandingPicture(this.name, this.width, this.height);
+  const LandingPicture(this.name, this.width, this.height, {this.type = 'png'});
 
   final String name;
   final double width;
   final double height;
 
-  String get asset => 'assets/website/$name.png';
+  /// The file type: png, or webp for the map.
+  final String type;
+
+  String get asset => 'assets/website/$name.$type';
   double get ratio => width / height;
 }
 
 abstract final class Pics {
-  static const map = LandingPicture('newmap_soft', 896, 1148);
+  /// Real Paris map (IGN BD TOPO, Licence Ouverte 2.0), the first screen's
+  /// top 390 x 520 at 3x, made with design/real-map/.
+  static const map = LandingPicture('paris_map', 1170, 1560, type: 'webp');
   static const car = LandingPicture('car_ai', 423, 923);
   static const phones = LandingPicture('phones_ai', 1664, 2404);
   static const about = LandingPicture('about_nophone', 780, 3108);
