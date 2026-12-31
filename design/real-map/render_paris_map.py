@@ -241,21 +241,36 @@ md.rounded_rectangle(box, ch / 2, fill='white')
 md.ellipse((24 * S, 459 * S, 30 * S, 465 * S), fill='#3573D5')
 md.text((36 * S, 455.5 * S), 'Hämtning 07:30', font=chipf, fill='#0B1220')
 
-# button "Boka på webben"
-box = (22 * S, (640 - 26 - 56) * S, (390 - 22) * S, (640 - 26) * S)
-shadow_box(box, 28 * S, 15 * S, 38, 10 * S)
+# address box (owner 2026-12-31: replaces "Boka på webben"), the rider
+# app's route picker box: white, 1.6 px #DDE1E8 frame, radius 18, two 48 px
+# rows, green pickup dot with halo, ink drop-off dot, grey joining line,
+# divider. Words: the website's own booking block (landing_sections.dart).
+ROW = 48
+BX0, BX1 = 22 * S, (390 - 22) * S
+BY1 = (640 - 26) * S
+BY0 = BY1 - (2 * ROW + 1 + 3.2) * S
+box = (BX0, BY0, BX1, BY1)
+shadow_box(box, 18 * S, 15 * S, 30, 10 * S)
 md = ImageDraw.Draw(mock)
-md.rounded_rectangle(box, 28 * S, fill='white')
-bf = ImageFont.truetype(INTER + 'Inter-SemiBold.ttf', 16 * S)
-md.text((46 * S, (640 - 26 - 28 - 10) * S), 'Boka på webben', font=bf, fill='#0B1220')
-gx, gy = (390 - 22 - 8 - 21) * S, (640 - 26 - 28) * S
-md.ellipse((gx - 21 * S, gy - 21 * S, gx + 21 * S, gy + 21 * S), fill='#15803D')
-md.line((gx - 6 * S, gy, gx + 6 * S, gy), fill='white', width=2 * S)
-md.line((gx + 1 * S, gy - 5 * S, gx + 6 * S, gy, gx + 1 * S, gy + 5 * S), fill='white', width=2 * S, joint='curve')
+md.rounded_rectangle(box, 18 * S, fill='white', outline='#DDE1E8', width=round(1.6 * S))
+top = BY0 + 1.6 * S
+c1 = top + ROW / 2 * S
+c2 = top + (ROW + 1 + ROW / 2) * S
+dx = BX0 + 17 * S
+md.line((dx, c1, dx, c2), fill='#8A9298', width=round(1.6 * S))
+md.ellipse((dx - 9 * S, c1 - 9 * S, dx + 9 * S, c1 + 9 * S), fill='#DCEFE6')
+md.ellipse((dx - 5.5 * S, c1 - 5.5 * S, dx + 5.5 * S, c1 + 5.5 * S), fill='#079A60')
+md.ellipse((dx - 5.5 * S, c2 - 5.5 * S, dx + 5.5 * S, c2 + 5.5 * S), fill='#15161A')
+md.line((BX0 + 38 * S, top + ROW * S, BX1 - 12 * S, top + ROW * S), fill='#E8EBEE', width=S)
+rf = ImageFont.truetype(INTER + 'Inter-Medium.ttf', round(16.5 * S))
+hf = ImageFont.truetype(INTER + 'Inter-Regular.ttf', round(16.5 * S))
+tx = BX0 + 38 * S
+md.text((tx, c1), 'Nuvarande plats', font=rf, fill='#15161A', anchor='lm')
+md.text((tx, c2), 'Vart vill du åka?', font=hf, fill='#6E767C', anchor='lm')
 
 # attribution (Licence Ouverte asks for the source)
 af = ImageFont.truetype(INTER + 'Inter-Regular.ttf', 8 * S)
 at = 'Karta © IGN BD TOPO'
-md.text(((390 - 6) * S - md.textlength(at, font=af), (640 - 26 - 56 - 14) * S), at, font=af, fill='#8F9395')
-mock.save(OUT + '/website-real-map-paris.png')
+md.text(((390 - 6) * S - md.textlength(at, font=af), BY0 - 14 * S), at, font=af, fill='#8F9395')
+mock.save(OUT + '/' + (sys.argv[4] if len(sys.argv) > 4 else 'website-real-map-paris.png'))
 print('ok')
